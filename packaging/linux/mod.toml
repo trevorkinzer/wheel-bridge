@@ -1,6 +1,6 @@
 name = "Wheel Bridge"
-version = "0.9.0-beta-linux.1"
-author = "maruyamajin and contributors"
+version = "0.9.0-beta-linux.2"
+author = "maruyamajin and trevorkinzer"
 description = "Steering wheels, pedals and shifters in the game."
 library = "WheelBridge.so"
 abi = "1.4"

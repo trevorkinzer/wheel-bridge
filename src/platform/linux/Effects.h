@@ -67,4 +67,17 @@ inline bool toLinux(uint16_t kind, const DIEFFECT& e, ff_effect& out) {
     return true;
 }
 
+// The kernel's generic driver (hid-pidff), from Linux 7.1, reads a condition's
+// left limit as signed: past half it falls again, to no force at full. Up to
+// two thirds the limit is never less than asked, and two thirds itself is
+// right with or without the fault. Both sides alike, so neither pulls harder.
+constexpr __u16 kPidffLimit = 43690;
+inline void keepPidffLimits(ff_effect& e) {
+    if (e.type != FF_SPRING && e.type != FF_DAMPER) return;
+    for (ff_condition_effect& c : e.u.condition) {
+        c.left_saturation = std::min(c.left_saturation, kPidffLimit);
+        c.right_saturation = std::min(c.right_saturation, kPidffLimit);
+    }
+}
+
 }  // namespace wb::lnx

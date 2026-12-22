@@ -21,7 +21,9 @@ struct Wheel {
     int fd = -1;
     bool motor = false;
     bool updatedDamperPulls = false;     // what hid-tmff2 may make of a damper that is updated
-    std::atomic<int> damperUpdates{0};
+    bool simucube = false;               // a pedal-less base run by the kernel's hid-pidff, with its faults
+    bool signedLeft = false;             // hid-pidff from Linux 7.1: the left limit is read as signed
+    std::atomic<int> damperUpdates{0}, made{0}, wrongType{0};
     std::atomic<int> gain{-1}, autocenter{-1}, x{0};
 
     bool open(const char* name = "WB Test Racing") {
@@ -33,11 +35,12 @@ struct Wheel {
         for (int a : {ABS_X, ABS_Y, ABS_RZ, ABS_THROTTLE}) {
             uinput_abs_setup s{};
             s.code = static_cast<uint16_t>(a);
-            s.absinfo.maximum = a == ABS_X ? 65535 : 1023;
+            s.absinfo.maximum = a == ABS_X || simucube ? 65535 : 1023;
             ioctl(fd, UI_SET_ABSBIT, a); ioctl(fd, UI_ABS_SETUP, &s);
         }
         uinput_setup s{};
         s.id = {BUS_VIRTUAL, 0x044F, 0xFFF0, 1};
+        if (simucube) s.id = {BUS_VIRTUAL, 0x16D0, 0x0D60, 1};
         s.ff_effects_max = 16;
         std::snprintf(s.name, sizeof(s.name), "%s", name);
         if (ioctl(fd, UI_DEV_SETUP, &s) < 0 || ioctl(fd, UI_DEV_CREATE) < 0) return false;
@@ -51,7 +54,7 @@ struct Wheel {
         e[0].type = static_cast<uint16_t>(type); e[0].code = static_cast<uint16_t>(code); e[0].value = value;
         if (write(fd, e, sizeof(e)) != sizeof(e)) std::printf("test wheel: event lost\n");
     }
-    void rest() { set(EV_ABS, ABS_X, 32768); for (int a : {ABS_Y, ABS_RZ, ABS_THROTTLE}) set(EV_ABS, a, 1023); }
+    void rest() { if (simucube) { set(EV_ABS, ABS_X, 32768); set(EV_ABS, ABS_Y, 32768); return; } set(EV_ABS, ABS_X, 32768); for (int a : {ABS_Y, ABS_RZ, ABS_THROTTLE}) set(EV_ABS, a, 1023); }
     void unplug() {
         if (fd < 0) return;
         ioctl(fd, UI_DEV_DESTROY);
@@ -70,7 +73,8 @@ struct Wheel {
             if (!(s.e.type == FF_SPRING || (updatedDamperPulls && s.updated)) || !on(s)) continue;
             const ff_condition_effect& c = s.e.u.condition[0];
             const double off = (x - 32768) / 32768.0 - c.center / 32767.0;
-            const double limit = (off > 0 ? c.right_saturation : c.left_saturation) / 65535.0;
+            double limit = (off > 0 ? c.right_saturation : c.left_saturation) / 65535.0;
+            if (signedLeft && off <= 0) limit = std::abs(static_cast<int>(static_cast<int16_t>(c.left_saturation))) / 32768.0;
             sum -= std::clamp(off * (off > 0 ? c.right_coeff : c.left_coeff) / 32767.0, -limit, limit);
         }
         return sum * std::max(0, gain.load()) / 65535.0;
@@ -92,6 +96,7 @@ private:
     using Clock = std::chrono::steady_clock;
     struct Slot { ff_effect e{}; bool playing = false, updated = false; Clock::time_point at; };
     std::map<int, Slot> all;
+    int lastType = 0;
     std::mutex lock;
     std::atomic<bool> running{false};
     std::thread served;
@@ -114,6 +119,9 @@ private:
                         const auto was = all.find(u.effect.id);
                         const bool changed = was != all.end() && u.effect.type == FF_DAMPER &&
                                              std::memcmp(&was->second.e.u.condition[0], &u.effect.u.condition[0], sizeof(ff_condition_effect)) != 0;
+                        // hid-pidff before Linux 7.2: an update of the effect itself takes the type of the last one made.
+                        if (was == all.end()) { ++made; lastType = u.effect.type; }
+                        else if (was->second.e.replay.length != u.effect.replay.length && lastType != u.effect.type) ++wrongType;
                         all[u.effect.id].e = u.effect;
                         if (changed) { all[u.effect.id].updated = true; ++damperUpdates; }
                     }
@@ -138,4 +146,32 @@ private:
             if (std::fabs(f) > 0.15) set(EV_ABS, ABS_X, std::clamp(static_cast<int>(x + f * 800), 0, 65535));   // friction, then motion
         }
     }
+};
+
+// Pedals, a shifter, a handbrake, a rim on its own cable: axes and buttons only.
+struct Gadget {
+    int fd = -1;
+    bool open(const char* name, uint16_t vid, uint16_t pid, std::initializer_list<int> axes, int buttons) {
+        fd = ::open("/dev/uinput", O_RDWR | O_NONBLOCK);
+        if (fd < 0) return false;
+        if (buttons) ioctl(fd, UI_SET_EVBIT, EV_KEY);
+        if (axes.size()) ioctl(fd, UI_SET_EVBIT, EV_ABS);
+        for (int b = 0; b < buttons; ++b) ioctl(fd, UI_SET_KEYBIT, BTN_JOYSTICK + b);
+        for (int a : axes) {
+            uinput_abs_setup s{};
+            s.code = static_cast<uint16_t>(a);
+            s.absinfo.maximum = 4095;
+            ioctl(fd, UI_SET_ABSBIT, a); ioctl(fd, UI_ABS_SETUP, &s);
+        }
+        uinput_setup s{};
+        s.id = {BUS_VIRTUAL, vid, pid, 1};
+        std::snprintf(s.name, sizeof(s.name), "%s", name);
+        return ioctl(fd, UI_DEV_SETUP, &s) >= 0 && ioctl(fd, UI_DEV_CREATE) >= 0;
+    }
+    void set(int type, int code, int value) {
+        input_event e[2]{};
+        e[0].type = static_cast<uint16_t>(type); e[0].code = static_cast<uint16_t>(code); e[0].value = value;
+        if (write(fd, e, sizeof(e)) != sizeof(e)) std::printf("test device: event lost\n");
+    }
+    ~Gadget() { if (fd >= 0) { ioctl(fd, UI_DEV_DESTROY); close(fd); } }
 };

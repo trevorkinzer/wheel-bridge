@@ -1,0 +1,17 @@
+# Pedals and handbrakes with axes but no button: Linux does not take them for
+# joysticks, so the logged-in user has no access to them.
+#
+#   sudo cp 70-sim-racing.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload
+#
+# Then plug them in again. For another device add a line with its USB id (lsusb).
+SUBSYSTEM!="input", GOTO="sim_racing_end"
+KERNEL!="event*", GOTO="sim_racing_end"
+# Simagic handbrakes: TB-RS, TB-1
+ATTRS{idVendor}=="3670", ATTRS{idProduct}=="0a04", TAG+="uaccess"
+ATTRS{idVendor}=="0483", ATTRS{idProduct}=="0530", TAG+="uaccess"
+# VNM pedals v1 and v2, handbrake
+ATTRS{idVendor}=="0483", ATTRS{idProduct}=="a3df", TAG+="uaccess"
+ATTRS{idVendor}=="0483", ATTRS{idProduct}=="a4a8", TAG+="uaccess"
+ATTRS{idVendor}=="0483", ATTRS{idProduct}=="a3de", TAG+="uaccess"
+LABEL="sim_racing_end"

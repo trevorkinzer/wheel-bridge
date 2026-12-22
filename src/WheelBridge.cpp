@@ -330,6 +330,7 @@ struct Config {
     wb::PedalConfig clutch;
     DeviceMatch wheel;
     bool separatePedals = false;
+    std::vector<std::wstring> extraNames;   // more devices whose buttons count, by name (a rim with its own USB cable)
     bool pauseForController = true;  // a gamepad (DualSense, Xbox...) in use pauses the wheel
     bool padButtonsOnly = true;      // only its buttons and D-pad do: a drifting stick never takes over (0.9)
     bool switchMessages = false;     // on-screen message when the wheel pauses / takes over
@@ -1056,6 +1057,7 @@ void loadConfig(Config& c = g_cfg) {
     c.switchMessages = iniBool(L"Wheel", L"SwitchMessages", false);
     c.pedals = readMatch(L"Pedals", L"pedal", L"hgp,sgp,hbp,shifter,handbrake");
     c.shifter = readMatch(L"Shifter", L"", L"");
+    c.extraNames = splitList(iniString(L"Shifter", L"AlsoNames", L"conspit"));
     c.shifterHbAxis = std::clamp(std::round(iniDouble(L"Shifter", L"HandbrakeAxis", 0.0)), 0.0, 8.0);
     c.shifterHbDevice = std::clamp(std::round(iniDouble(L"Shifter", L"HandbrakeDevice", 0.0)), 0.0, 3.0);
     c.shifterHbAt = std::clamp(iniDouble(L"Shifter", L"HandbrakeAt", 30.0), 5.0, 90.0);
@@ -1830,6 +1832,10 @@ const KnownWheel kKnownWheels[] = {
     {0x044F, 0, L"Thrustmaster"},
     {0x0EB7, 0, L"Fanatec"},
     {0x10F5, 0, L"TurtleBeach"},   // VelocityOne Race (the Multi-Shift is a shifter, below)
+    {0x16D0, 0x0D5A, L"Simucube"},  // 1
+    {0x16D0, 0x0D61, L"Simucube"},  // 2 Sport
+    {0x16D0, 0x0D60, L"Simucube"},  // 2 Pro
+    {0x16D0, 0x0D5F, L"Simucube"},  // 2 Ultimate
 };
 
 const KnownWheel* knownWheel(const Candidate& c) {
@@ -1854,6 +1860,7 @@ struct PedalSetup {
     AxisId throttleAxis = kZ, brakeAxis = kRz, clutchAxis = kSlider0;
     wb::PedalConfig throttle, brake, clutch;
     bool clutchEnabled = true;
+    bool ownDevice = false;   // the base has no pedals: only a separate set counts
 };
 PedalSetup g_setup;
 
@@ -1875,6 +1882,7 @@ void loadPedalSetup(const std::wstring& profile, bool reconnect = true) {
         // [Profile.<brand>]; defaults fit Logitech's DirectInput layout, and
         // calibration is automatic (reversed pedals are handled).
         const std::wstring sec = L"Profile." + profile;
+        p.ownDevice = profile == L"Simucube" && !iniBool(sec.c_str(), L"PedalsOnBase", false);
         p.throttleAxis = iniAxis(sec.c_str(), L"ThrottleAxis", kY);
         p.brakeAxis = iniAxis(sec.c_str(), L"BrakeAxis", kRz);
         p.clutchAxis = iniAxis(sec.c_str(), L"ClutchAxis", kSlider0);
@@ -2033,13 +2041,16 @@ bool namedHandbrake(const Candidate& c) {
     const std::wstring n = lower(c.name);
     return n.find(L"handbrake") != std::wstring::npos || n.find(L"hand brake") != std::wstring::npos ||
            n.find(L"hand-brake") != std::wstring::npos || n.find(L"e-brake") != std::wstring::npos ||
-           n.find(L"ebrake") != std::wstring::npos || n.find(L"hbp") != std::wstring::npos;
+           n.find(L"ebrake") != std::wstring::npos || n.find(L"hbp") != std::wstring::npos ||
+           wb::simDevice(c.vid, c.pid) == wb::SimDevice::Handbrake;
 }
 
 bool isShifter(const Candidate& c) {
     const DeviceMatch& m = g_cfg.shifter;
     if (!m.nameContains.empty() || m.vendorId || m.productId) return matches(c, m) || namedHandbrake(c);
     const std::wstring n = lower(c.name);
+    if (n.find(L"pedal") == std::wstring::npos)
+        for (const auto& also : g_cfg.extraNames) if (n.find(also) != std::wstring::npos) return true;
     // Match the reported hardware without claiming unrelated controllers from the same vendor.
     return n.find(L"shift") != std::wstring::npos || n.find(L"sequential") != std::wstring::npos ||
            wb::extraHardware(n, c.vid, c.pid) ||
@@ -2091,6 +2102,43 @@ void openExtras(const std::vector<Candidate>& all, HWND window, bool announce) {
 
 void openGamepad(const std::vector<Candidate>& all, HWND window);
 
+// Separate pedals: the controller [Pedals] names, or else known pedals.
+const Candidate* findPedals(const std::vector<Candidate>& all, const GUID& wheel) {
+    const DeviceMatch& m = g_cfg.pedals;
+    if (!m.nameContains.empty() || m.vendorId || m.productId || g_cfg.separatePedals)
+        for (const auto& c : all) if (!IsEqualGUID(c.instance, wheel) && matches(c, m)) return &c;
+    for (const auto& c : all)
+        if (!IsEqualGUID(c.instance, wheel) && wb::simDevice(c.vid, c.pid) == wb::SimDevice::Pedals) return &c;
+    return nullptr;
+}
+
+bool openPedals(const std::vector<Candidate>& all, const GUID& wheel, HWND window) {
+    const Candidate* pedals = findPedals(all, wheel);
+    if (!pedals || !(g_pedals = openDevice(*pedals, window, false))) return false;
+    g_pedalGuid = pedals->instance;
+    log(fmt(L"Pedals: '%ls' VID=0x%04X PID=0x%04X.", pedals->name.c_str(), pedals->vid, pedals->pid));
+    return true;
+}
+
+// Simucube bases come without pedals: a USB set is used without SeparateDevice=1.
+// Until it is there every pedal is released, never read from the base's axes.
+bool pedalsWanted() { return g_wheel && !g_pedals && g_setup.ownDevice; }
+
+// A direct-drive base can hurt at full force: the first time, begin low.
+void beginGently() {
+    if (iniBool(L"Profile.Simucube", L"StrengthLowered", false)) return;
+    constexpr double kFirst = 20;
+    {
+        std::lock_guard<std::mutex> lock(g_cfgLock);
+        if (g_cfg.ffb.strength > kFirst) g_cfg.ffb.strength = kFirst;
+        g_live.ffb.strength = std::min(g_live.ffb.strength, kFirst);
+    }
+    const std::wstring ini = iniFile();
+    iniWrite(L"ForceFeedback", L"Strength", std::to_wstring(std::lround(g_live.ffb.strength)).c_str(), ini.c_str());
+    iniWrite(L"Profile.Simucube", L"StrengthLowered", L"1", ini.c_str());
+    log(fmt(L"Simucube: a strong base, so the overall strength starts at %.0f%%. Raise it in the menu.", g_live.ffb.strength));
+}
+
 bool openDevices(bool verbose) {
     if (!g_di && FAILED(DirectInput8Create(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION, IID_IDirectInput8W,
                                            reinterpret_cast<void**>(&g_di), nullptr))) {
@@ -2117,35 +2165,26 @@ bool openDevices(bool verbose) {
         }
     }
     if (!wheel) { if (verbose) log(L"No racing wheel found (or none matches [Wheel]). Will keep looking."); return false; }
+    const KnownWheel* known = knownWheel(*wheel);
+    if (known && !std::wcscmp(known->profile, L"Simucube")) beginGently();
     g_wheel = openDevice(*wheel, window, g_live.ffb.enabled);
     if (!g_wheel) { if (verbose) log(L"Could not open '" + wheel->name + L"'."); return false; }
     setDeviceName(g_wheelName, wheel->name.c_str());
     g_smoothG920 = wb::smoothG920(wheel->vid, wheel->pid, g_live.ffb.smoothG920);
     if (g_smoothG920 && g_ffbAvailable)
         log(L"G920 smooth FFB: 16 ms spring updates, 160-224 ms target renewal, 300 ms effect duration.");
-    {
-        const KnownWheel* k = knownWheel(*wheel);
-        loadPedalSetup(k ? k->profile : L"MOZA");
-    }
+    loadPedalSetup(known ? known->profile : L"MOZA");
     g_wheelVid.store(wheel->vid);
     log(fmt(L"Wheel: '%ls' VID=0x%04X PID=0x%04X, %ls.", wheel->name.c_str(), wheel->vid, wheel->pid,
             g_ffbAvailable ? L"force feedback on" : L"no force feedback"));
 
-    GUID pedalGuid{};
-    if (g_cfg.separatePedals) {
-        const Candidate* pedals{};
-        for (const auto& c : all)
-            if (!IsEqualGUID(c.instance, wheel->instance) && matches(c, g_cfg.pedals)) { pedals = &c; break; }
-        if (!pedals || !(g_pedals = openDevice(*pedals, window, false))) {
-            if (verbose) log(L"No usable controller matches [Pedals]. Will keep looking.");
-            releaseDevices();
-            return false;
-        }
-        log(fmt(L"Pedals: '%ls' VID=0x%04X PID=0x%04X.", pedals->name.c_str(), pedals->vid, pedals->pid));
-        pedalGuid = pedals->instance;
+    g_pedalGuid = GUID{};
+    if ((g_cfg.separatePedals || pedalsWanted()) && !openPedals(all, wheel->instance, window) && g_cfg.separatePedals) {
+        if (verbose) log(L"No usable controller matches [Pedals]. Will keep looking.");
+        releaseDevices();
+        return false;
     }
     g_wheelGuid = wheel->instance;
-    g_pedalGuid = pedalGuid;
     g_wheel->Acquire();
     if (g_pedals) g_pedals->Acquire();
     openExtras(all, window, false);
@@ -2156,7 +2195,8 @@ bool openDevices(bool verbose) {
 // A gamepad: DualSense / DualShock / Xbox and other controllers (not the
 // wheel, pedals or shifter). Watched only to know when you pick it up.
 bool isGamepad(const Candidate& c) {
-    if (IsEqualGUID(c.instance, g_wheelGuid) || IsEqualGUID(c.instance, g_pedalGuid) || isShifter(c) || knownWheel(c))
+    if (IsEqualGUID(c.instance, g_wheelGuid) || IsEqualGUID(c.instance, g_pedalGuid) || isShifter(c) || knownWheel(c) ||
+        wb::simDevice(c.vid, c.pid) != wb::SimDevice::None)
         return false;
     const std::wstring n = lower(c.name);
     for (const wchar_t* k : {L"dualsense", L"dualshock", L"wireless controller", L"xbox", L"gamepad", L"controller"})
@@ -2188,6 +2228,11 @@ bool scanOptionalDevices(bool needPad) {
     if (!window) return false;
     std::vector<Candidate> all;
     if (FAILED(g_di->EnumDevices(DI8DEVCLASS_GAMECTRL, collectDevice, &all, DIEDFL_ATTACHEDONLY))) return false;
+    if (pedalsWanted() && openPedals(all, g_wheelGuid, window)) {   // plugged in later, or silent until now
+        g_pedals->Acquire();
+        g_throttle = {}; g_brake = {}; g_clutchPedal = {};
+        invalidateSample();
+    }
     if (g_extraCount < kExtraMax) openExtras(all, window, true);
     if (needPad) openGamepad(all, window);
     return true;
@@ -2222,6 +2267,7 @@ struct PedalMemo { const wchar_t* name; long rest, full; AxisId axis; GUID wheel
 PedalMemo g_pedalMemo[3]{};
 
 double pedal(const wchar_t* name, const wb::PedalConfig& cfg, PedalState& st, long raw, AxisId axis) {
+    if (pedalsWanted()) return 0.0;
     if (!st.ready) {
         PedalMemo* memo = nullptr;
         for (PedalMemo& m : g_pedalMemo)
@@ -2788,7 +2834,7 @@ void runWheel() {
         // devices can take about a second with some drivers (Logitech G HUB),
         // stalling this thread and cutting force feedback and input every few
         // seconds (#6); counting raw input devices takes microseconds.
-        if (g_wheel && (g_extraCount < kExtraMax || needPad) && now - lastOptionalScan >= 3000) {
+        if (g_wheel && (g_extraCount < kExtraMax || needPad || pedalsWanted()) && now - lastOptionalScan >= 3000) {
             lastOptionalScan = now;
             // The devices Windows knows, as a signature of their handles: a
             // swap (one out, another in) changes it even when the count stays.

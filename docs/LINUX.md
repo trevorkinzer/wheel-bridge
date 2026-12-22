@@ -38,6 +38,24 @@ Chosen in the game, with the driver's default limits:
 
 The `hid-tmff2` driver scales every force too: by default the total to 61 %, spring and damper to 30 %. Its `gain`, `spring_level` and `damper_level` are in `/sys/bus/hid/drivers/tmff2/*/`. The mod leaves them alone and writes them to its log.
 
+## Simucube, VNM, Simagic, Conspit
+
+Nobody has driven these on this port yet, so go slowly and [say how it went](https://github.com/trevorkinzer/wheel-bridge/issues/new/choose).
+
+1. **Simucube base.** The kernel's own driver runs it. Use base firmware 1.0.49 or newer and, better, Linux 6.15 or newer. [Granite Devices' guide](https://granitedevices.com/wiki/Using_Simucube_wheel_base_in_Linux) covers the rest. Set the steering range in Simucube's own software, and the same number in the mod's menu.
+2. **VNM pedals and Simagic handbrake** need [rule B](../README.md#rule-b-vnm-pedals-and-simagic-handbrake).
+3. **Keep your hands clear of the wheel's spokes for the first start.** The mod lowers its overall strength to 20 % the first time it sees a Simucube. Raise it in small steps.
+4. Park and open the menu: **Calibrate pedals** first (until then a pedal may do nothing or the wrong thing), then **Shifter** to assign the gears, then the buttons.
+
+The pedals are used by themselves once they are found; without them the car gets no throttle or brake. If yours are wired to the base instead, set `PedalsOnBase=1` in `[Profile.Simucube]`.
+
+A steering wheel with its own USB cable is found by its name. If its buttons do nothing, look for it under "attached game controller(s)" in `WheelBridge.log` and add part of its name to `AlsoNames` in `[Shifter]`.
+
+| Problem | Check |
+|---|---|
+| No force feedback, "Block Load Full" in `dmesg` | A known fault after switching the base on: [simucube2_rebind](https://github.com/T-Fork/simucube2_rebind) reconnects its driver |
+| Strong pulls are capped | On Linux 7.1 and newer the kernel driver reads the limit of leftward forces wrongly. The mod stays within two thirds of the base's force there, so both sides are equal |
+
 ## Troubleshooting
 
 Check your devices with the game closed. `linux-probe` comes with the [build](#build-from-source):
@@ -51,7 +69,7 @@ build-linux/linux-probe still    # does something pull the wheel to center at a 
 | Problem | Check |
 |---|---|
 | No force feedback | `hid-tmff2` is installed, and the wheel was plugged in again afterwards |
-| Handbrake not found | The udev rule and the command below it in the README |
+| Handbrake or pedals not found | The [rule for your device](../README.md#1-prepare-your-hardware), and that it was plugged in again afterwards |
 | No manual gearbox | `WheelBridge.log`: the game's code differs or another mod changed it. The rest still works |
 | The shifter also presses buttons | The mod hides the devices it knows from PengVIn. Report yours with its USB id |
 | The mod does not start | `~/.local/share/PengVIn/mods/.pengvin/logs/wheel-bridge.log`. The download needs glibc 2.38 and GCC 13's libstdc++ or newer (Ubuntu 24.04, Fedora 39, Debian 13) |

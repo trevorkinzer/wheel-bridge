@@ -16,42 +16,78 @@ These are the only devices tried so far, all in the game on CachyOS:
 | **Thrustmaster TH8A** | Gears, neutral and reverse (5th to 7th not driven yet) |
 | **ODDOR HANDBRAKE** | Analog handbrake |
 
+**Prepared, not driven yet:** Simucube 1 and 2, VNM pedals and shifter, Simagic TB-RS and TB-1 handbrakes, and steering wheels with their own USB cable (Conspit). They pass a test with made-up devices only. [Details](docs/LINUX.md#simucube-vnm-simagic-conspit).
+
 Other devices may work, but nobody has tried them on this port. [Tell me how yours goes](https://github.com/trevorkinzer/wheel-bridge/issues/new/choose).
 
 ## Install
 
-1. **Wheel driver.** The T300RS needs [hid-tmff2](https://github.com/Kimplul/hid-tmff2) for force feedback. On Arch and CachyOS, install `hid-tmff2-dkms-git` from the AUR, then plug the wheel in again. For another wheel, check which Linux driver it needs.
+### 1. Prepare your hardware
 
-2. **Add the mod.** Download [`wheel-bridge.so`](https://github.com/trevorkinzer/wheel-bridge/releases/latest/download/wheel-bridge.so). In PengVIn's launcher open **Mods**, press **Add mod** and choose the file. If no mods folder is set yet, set one first with **Choose folder**.
+Do only the rows for devices you have, then unplug those devices and plug them in again.
 
-3. **ODDOR HANDBRAKE only.** Linux ignores it without this rule. Install it, then plug the handbrake in again.
+| Device | What to do |
+|---|---|
+| Thrustmaster T300RS | Install [hid-tmff2](https://github.com/Kimplul/hid-tmff2) for force feedback. On Arch and CachyOS: `hid-tmff2-dkms-git` from the AUR |
+| Thrustmaster TH8A | Nothing |
+| ODDOR HANDBRAKE | [Rule A](#rule-a-oddor-handbrake) |
+| Simucube base | No driver to install. Base firmware 1.0.49 or newer; Linux 6.15 or newer is better. [More](docs/LINUX.md#simucube-vnm-simagic-conspit) |
+| VNM pedals, Simagic handbrake | [Rule B](#rule-b-vnm-pedals-and-simagic-handbrake) |
+| VNM shifter, Conspit wheel on its own USB cable | Nothing |
+| Another wheel | Check which Linux driver it needs for force feedback |
 
-   ```sh
-   sudo curl -fLo /etc/udev/rules.d/70-oddor-handbrake.rules https://raw.githubusercontent.com/trevorkinzer/wheel-bridge/linux-port/packaging/linux/70-oddor-handbrake.rules
-   sudo udevadm control --reload
-   ```
+#### Rule A: ODDOR handbrake
 
-   Attaching by itself after a reboot is not confirmed yet. If the handbrake is missing, run this once:
+Linux ignores this handbrake without it.
 
-   ```sh
-   echo 1021 1888 | sudo tee /sys/bus/usb/drivers/usbhid/new_id
-   ```
+```sh
+sudo curl -fLo /etc/udev/rules.d/70-oddor-handbrake.rules https://raw.githubusercontent.com/trevorkinzer/wheel-bridge/linux-port/packaging/linux/70-oddor-handbrake.rules
+sudo udevadm control --reload
+```
 
-4. **Switch it on.** In **Mods**, enable **Wheel Bridge**. Restart the game if it was running.
+Attaching by itself after a reboot is not confirmed yet. If the handbrake is missing, run this once:
 
-**To update:** press **Open folder** in **Mods**, delete `wheel-bridge.so`, then add the new one and switch it on. Your settings are kept.
+```sh
+echo 1021 1888 | sudo tee /sys/bus/usb/drivers/usbhid/new_id
+```
+
+#### Rule B: VNM pedals and Simagic handbrake
+
+Linux gives you no access to devices without buttons unless a rule says so.
+
+```sh
+sudo curl -fLo /etc/udev/rules.d/70-sim-racing.rules https://raw.githubusercontent.com/trevorkinzer/wheel-bridge/linux-port/packaging/linux/70-sim-racing.rules
+sudo udevadm control --reload
+```
+
+### 2. Add the mod
+
+1. Download [`wheel-bridge.so`](https://github.com/trevorkinzer/wheel-bridge/releases/latest/download/wheel-bridge.so).
+2. In PengVIn's launcher open **Mods**. If no mods folder is set yet, set one with **Choose folder**.
+3. Press **Add mod** and choose the file.
+4. Switch on **Wheel Bridge**. Restart the game if it was running.
 
 You can also [build it yourself](docs/LINUX.md#build-from-source).
 
-## First drive
+### 3. Set it up in the game
 
-Park, then press <kbd>&#92;</kbd> to open the menu. Arrows move and change, Enter selects, Backspace goes back.
+Get in a car, park, and press <kbd>&#92;</kbd> to open the menu. Arrows move and change, Enter selects, Backspace goes back.
 
-- **Force feedback > Overall strength:** start around 40 and raise it from there.
-- **Shifter:** assign each gear, then turn on **Gearbox & clutch > Manual gearbox**.
-- **Steering > Softer around center:** less twitchy near the middle, without a dead zone. New in this port.
+1. **Force feedback > Overall strength:** start around 40 and raise it in small steps. A Simucube starts at 20 by itself; keep your hands clear of the spokes the first time.
+2. **Calibrate pedals:** needed for separate USB pedals such as VNM's. Until then a pedal may do nothing or the wrong thing. On a T300RS it is automatic.
+3. **Shifter:** assign each gear, then turn on **Gearbox & clutch > Manual gearbox**.
+4. **Steering > Softer around center:** optional. Less twitchy near the middle, without a dead zone. New in this port.
 
 More settings appear with **Show advanced settings**, near the end of the main menu. The [T300RS settings I use](docs/LINUX.md#t300rs-settings) are a good place to start.
+
+## Update
+
+Adding the new file over the old one is refused, so remove the old one first:
+
+1. Close the game. In **Mods**, press **Open folder** and delete `wheel-bridge.so`.
+2. Download the [new one](https://github.com/trevorkinzer/wheel-bridge/releases/latest/download/wheel-bridge.so), then **Add mod** and switch it on.
+
+Your settings are kept.
 
 ## Limits
 

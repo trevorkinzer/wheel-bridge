@@ -10,6 +10,7 @@
 //
 // Copyright (C) 2026 Wheel Bridge contributors. License: GPL-3.0-or-later.
 #include "Effects.h"
+#include "InputPolicy.h"
 #include "Internal.h"
 
 #include <dinput.h>
@@ -21,18 +22,20 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/utsname.h>
 #include <vector>
 
 namespace wb::lnx {
 namespace {
 
 constexpr int kAxes = 8;                    // X Y Z RX RY RZ S0 S1
-constexpr uint16_t kVidThrustmaster = 0x044F, kVidSony = 0x054C, kVidOwn = 0x1209, kPidOwn = 0x0001;
+constexpr uint16_t kVidThrustmaster = 0x044F, kVidSony = 0x054C, kVidSimucube = 0x16D0, kVidOwn = 0x1209, kPidOwn = 0x0001;
 constexpr uint64_t kFirstReportMs = 3000;   // devices without motors may stay silent until used
 
 template <size_t N> bool bit(const std::array<uint8_t, N>& b, int i) { return b[static_cast<size_t>(i / 8)] >> (i % 8) & 1; }
@@ -44,6 +47,7 @@ struct Node {
     GUID id{};
     uint64_t openedAt = 0;
     bool motors = false, writable = false;
+    bool pidffFault = false;                // see keepPidffLimits
     std::array<uint8_t, FF_MAX / 8 + 1> ff{};
     std::vector<int> playing;               // effects started and not stopped since
     std::atomic<bool> gone{false}, reported{false};
@@ -111,6 +115,24 @@ void thrustmasterPedals(Node& n) {
     else if (n.pid == 0xB66D) { n.axis[5] = ABS_Z; n.axis[6] = ABS_RZ; n.axis[2] = -1; }    // PS4 mode: gas Y, brake Z, clutch RZ
 }
 
+std::string lowered(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// Run by the kernel's generic force feedback driver, in a version with the fault?
+bool hasPidffFault(const Node& n) {
+    utsname u{};
+    int major = 0, minor = 0;
+    if (uname(&u) != 0 || std::sscanf(u.release, "%d.%d", &major, &minor) != 2 || major < 7 || (major == 7 && minor < 1)) return false;
+    char driver[256]{};
+    const std::string link = "/sys/class/input/" + n.path.substr(n.path.rfind('/') + 1) + "/device/device/driver";
+    if (readlink(link.c_str(), driver, sizeof(driver) - 1) <= 0) return n.vid == kVidSimucube;
+    const char* name = std::strrchr(driver, '/');
+    name = name ? name + 1 : driver;
+    return !std::strcmp(name, "hid-generic") || !std::strcmp(name, "hid-universal-pidff");
+}
+
 NodePtr openNode(const std::string& path) {
     int fd = open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
     const bool writable = fd >= 0;
@@ -139,8 +161,7 @@ NodePtr openNode(const std::string& path) {
     bool joystick = false;
     for (int k = BTN_JOYSTICK; k < BTN_DIGI; ++k) joystick |= bit(keys, k);
     for (int k = BTN_TRIGGER_HAPPY1; k <= BTN_TRIGGER_HAPPY40; ++k) joystick |= bit(keys, k);
-    std::string lower = n->name;
-    for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const std::string lower = lowered(n->name);
     // Pedals and handbrakes can be axes only.
     bool anyKey = false, anyAbs = false;
     for (int k = 0; k <= KEY_MAX; ++k) anyKey |= bit(keys, k);
@@ -178,6 +199,7 @@ NodePtr openNode(const std::string& path) {
     }
     if (n->buttons.size() > 128) n->buttons.resize(128);
     for (int e : {FF_CONSTANT, FF_SPRING}) n->motors |= bit(n->ff, e);
+    n->pidffFault = n->motors && hasPidffFault(*n);
 
     // The same controller in the same port keeps its identity.
     const uint64_t place = fnv(std::string(phys) + "|" + n->name);
@@ -186,6 +208,12 @@ NodePtr openNode(const std::string& path) {
     n->openedAt = GetTickCount64();
     return n;
 }
+
+// Keyboards and mice, looked at once: closing an input device can take tens of
+// milliseconds, and this runs on the wheel's thread every few seconds. A node
+// made again, or with other permissions, has another change time.
+struct Seen { ino_t inode; int64_t changed; };
+std::map<std::string, Seen> g_notOurs;
 
 void refresh() {   // g_lock held
     std::vector<std::string> paths;
@@ -202,7 +230,13 @@ void refresh() {   // g_lock held
     std::sort(paths.begin(), paths.end());
     for (const std::string& p : paths) {
         if (std::any_of(g_nodes.begin(), g_nodes.end(), [&](const NodePtr& n) { return n->path == p; })) continue;
+        struct stat s{};
+        if (stat(p.c_str(), &s) != 0) continue;
+        const Seen now{s.st_ino, s.st_ctim.tv_sec * 1000000000LL + s.st_ctim.tv_nsec};
+        const auto seen = g_notOurs.find(p);
+        if (seen != g_notOurs.end() && seen->second.inode == now.inode && seen->second.changed == now.changed) continue;
         if (NodePtr n = openNode(p)) g_nodes.push_back(std::move(n));
+        else if (access(p.c_str(), R_OK) == 0) g_notOurs[p] = now;
     }
 }
 
@@ -222,10 +256,13 @@ struct Effect final : IDirectInputEffect {
         if (node->gone) return DIERR_INPUTLOST;
         ff_effect next = now;
         if (!toLinux(kind, *e, next)) return DIERR_GENERIC;
+        if (node->pidffFault) keepPidffLimits(next);
         // hid-tmff2 marks every update of a condition as a spring, a damper's
-        // too: a changed damper goes up as a new effect instead.
+        // too: a changed damper goes up as a new effect instead. Not on other
+        // drivers: hid-pidff makes effects slowly, and before Linux 7.2 gives
+        // later updates the type of the last one made.
         const int old = now.id;
-        const bool renew = kind == FF_DAMPER && old >= 0 && std::memcmp(&next, &now, sizeof(now)) != 0;
+        const bool renew = node->vid == kVidThrustmaster && kind == FF_DAMPER && old >= 0 && std::memcmp(&next, &now, sizeof(now)) != 0;
         if (renew) next.id = -1;
         int r;
         do r = ioctl(node->fd, EVIOCSFF, &next); while (r < 0 && errno == EINTR);
@@ -420,10 +457,14 @@ std::string ignoredPads(const std::string& already) {
         if (out.find(id) == std::string::npos) out += (out.empty() ? "" : ",") + std::string(id);
     };
     add(0x044F, 0xB66E); add(0x044F, 0xB66D); add(0x044F, 0xB660); add(0x1021, 0x1888);
+    for (const SimDeviceId& d : kSimDevices) add(static_cast<uint16_t>(d.vid), static_cast<uint16_t>(d.pid));
     std::lock_guard<std::mutex> lock(g_lock);
     refresh();
-    for (const NodePtr& n : g_nodes)
-        if (n->motors || n->vid == kVidThrustmaster) add(n->vid, n->pid);
+    for (const NodePtr& n : g_nodes) {
+        bool sim = n->motors || n->vid == kVidThrustmaster;
+        for (const char* word : {"pedal", "shifter", "handbrake", "conspit"}) sim |= lowered(n->name).find(word) != std::string::npos;
+        if (sim) add(n->vid, n->pid);
+    }
     return out;
 }
 

@@ -41,6 +41,21 @@ int main() {
     CHECK(toLinux(FF_SINE, e, f) && f.u.periodic.period == 1);
     e.lpvTypeSpecificParams = nullptr;
     CHECK(!toLinux(FF_SINE, e, f));
+    // What hid-pidff makes of the left limit, before Linux 7.1 and since (0..1).
+    const auto plain = [](__u16 v) { return v / 65535.0; };
+    const auto faulty = [](__u16 v) { const int s = static_cast<__s16>(v); return s < 0 ? -s / 32768.0 : s / 32767.0; };
+    e.cbTypeSpecificParams = sizeof(c); e.lpEnvelope = nullptr;
+    for (DWORD ask = 0; ask <= 10000; ask += 100) {
+        c = {0, 10000, 10000, ask, ask, 0};
+        e.lpvTypeSpecificParams = &c;
+        CHECK(toLinux(FF_SPRING, e, f));
+        if (ask == 10000) CHECK(faulty(f.u.condition[0].left_saturation) < 0.001);   // the fault
+        wb::lnx::keepPidffLimits(f);
+        const auto& k = f.u.condition[0];
+        const double least = std::min(ask / 10000.0, 2 / 3.0) - 0.001;
+        CHECK(plain(k.left_saturation) >= least && faulty(k.left_saturation) >= least && plain(k.right_saturation) >= least);
+        CHECK(k.left_saturation == k.right_saturation && f.u.condition[1].left_saturation == k.left_saturation);
+    }
     std::printf(failures ? "%d failure(s)\n" : "effects: ok\n", failures);
     return failures != 0;
 }

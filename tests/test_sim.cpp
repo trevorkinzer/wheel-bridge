@@ -9,6 +9,9 @@ int main() {
     assert(wb::extraHardware(L"simaker-handbrake",0x102A,0x1888));
     assert(!wb::extraHardware(L"other-gear",0x478A,0x7354));
     assert(!wb::extraHardware(L"moza r5 base",0x346E,4));
+    assert(wb::extraHardware(L"",0x0483,0xA3D7) && wb::extraHardware(L"",0x3670,0x0A04));
+    assert(!wb::extraHardware(L"",0x0483,0xA3DF) && !wb::extraHardware(L"",0x0483,0x5740));   // pedals; another maker's chip
+    assert(wb::simDevice(0x0483,0xA3DF)==wb::SimDevice::Pedals && wb::simDevice(0x3670,0x0A04)==wb::SimDevice::Handbrake);
     assert(wb::padBaseline(6,true,false) && wb::padBaseline(7,true,true));
     assert(wb::padBaseline(9,false,false) && !wb::padBaseline(7,true,false));
     {
