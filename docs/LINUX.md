@@ -72,12 +72,14 @@ An Asetek base needs its "high torque mode" switched on after every start: [aset
 
 ## Direct-drive bases and separate pedals
 
-Nobody has driven these on this port yet, so go slowly and [say how it went](https://github.com/trevorkinzer/wheel-bridge/issues/new/choose).
+One person has driven a Simucube 2 Pro with VNM pedals and shifter on this port; nobody has tried the other bases yet. Go slowly and [say how it went](https://github.com/trevorkinzer/wheel-bridge/issues/new/choose).
 
 1. **Simucube base.** The kernel's own driver runs it. Use base firmware 1.0.49 or newer and, better, Linux 6.15 or newer. [Granite Devices' guide](https://granitedevices.com/wiki/Using_Simucube_wheel_base_in_Linux) covers the rest. Set the steering range in Simucube's own software, and the same number in the mod's menu.
 2. **VNM pedals and Simagic handbrake** need [rule B](../README.md#rule-b-separate-pedals-and-handbrakes), and so may other separate pedals and handbrakes.
-3. **Keep your hands clear of the wheel's spokes for the first start.** The mod lowers its overall strength to 20 % the first time it sees a Simucube, Asetek, Cammus, VRS, Simagic, PXN (not the V10), AccuForce, FFBeast, OpenFFBoard, MMOS or Logitech G Pro. Raise it in small steps. It does not do this for MOZA, Fanatec and Turtle Beach: lower **Overall strength** yourself.
+3. **Keep your hands clear of the wheel's spokes for the first start.** The mod lowers its overall strength to 20 % the first time it sees a Simucube, Asetek, Cammus, VRS, Simagic, PXN (not the V10), AccuForce, FFBeast, OpenFFBoard, MMOS or Logitech G Pro. Raise it in small steps. It does not do this for MOZA, Fanatec and Turtle Beach: lower **Overall strength** yourself. If the base gave no force feedback, the mod starts at 20 % again the next time: do not raise the strength to look for it.
 4. Park and open the menu: **Calibrate pedals** first (until then a pedal may do nothing or the wrong thing), then **Shifter** to assign the gears, then the buttons.
+
+A Simucube also starts with **Return when rolling** 100 and **Full force at angle** 60, so that it comes back to center after small turns. The person who drove it liked these with **Overall strength** 30, **Small-turn boost** 0 and the left stick dead zone at 0. Set **Small-turn boost** to 0 only together with that dead zone: otherwise small turns do nothing.
 
 With these bases USB pedals are used by themselves once they are found. Until then a Simucube gives the car no throttle or brake, and the others use the pedals wired to the base. To always use those, set `PedalsOnBase=1` in the base's section, such as `[Profile.Simucube]`.
 
@@ -88,6 +90,7 @@ A steering wheel with its own USB cable is found by its name. If its buttons do 
 | Problem | Check |
 |---|---|
 | No force feedback, "Block Load Full" in `dmesg` | A known fault after switching the base on: [simucube2_rebind](https://github.com/T-Fork/simucube2_rebind) reconnects its driver |
+| "has motors, but this user may not write" in the launcher's log | Your user has no access to the base: see Granite Devices' guide above |
 | Strong pulls are capped | On Linux 7.1 and newer, and with universal-pidff on any kernel, the driver reads the limit of leftward forces wrongly. The mod stays within two thirds of the base's force there, so both sides are equal |
 
 ## Troubleshooting

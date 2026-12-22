@@ -828,6 +828,7 @@ IDirectInputEffect* g_engine{};      // engine hum
 IDirectInputEffect* g_jolt{};        // bumps, landings, shift kicks (one-shot)
 bool g_ffbRunning = false;
 bool g_ffbAvailable = false;
+const wchar_t* g_gentleProfile{};  // a strong base whose low first strength is not yet settled (beginGently)
 bool g_smoothG920 = false;         // selected on wheel open, wheel thread only
 
 // ---------------------------------------------------------------------------
@@ -1450,6 +1451,10 @@ bool createEffects() {
     if (FAILED(hr)) { log(L"Force feedback: bumps and landings unavailable, " + hresult(hr) + L"."); g_jolt = nullptr; }
     if (!g_constant && !g_spring && !g_damper && !g_vibration) { g_ffbAvailable = false; return false; }
     log(L"Force feedback effects ready.");
+    if (g_gentleProfile) {
+        iniWrite((std::wstring(L"Profile.") + g_gentleProfile).c_str(), L"StrengthLowered", L"1", iniFile().c_str());
+        g_gentleProfile = nullptr;
+    }
     return true;
 }
 
@@ -2140,19 +2145,32 @@ bool openPedals(const std::vector<Candidate>& all, const GUID& wheel, HWND windo
 // from its own axes; the others may have pedals wired to the base.
 bool pedalsWanted() { return g_wheel && !g_pedals && g_setup.usbPedals; }
 
-// A direct-drive base can hurt at full force: the first time, begin low.
+// A direct-drive base can hurt at full force: the first time, begin low. It
+// counts as done only once the base takes our effects (createEffects): with no
+// forces to feel, the strength may have been turned all the way up meanwhile.
 void beginGently(const wchar_t* profile) {
     const std::wstring sec = std::wstring(L"Profile.") + profile;
+    g_gentleProfile = nullptr;
     if (iniBool(sec.c_str(), L"StrengthLowered", false)) return;
+    g_gentleProfile = profile;
     constexpr double kFirst = 20;
+    wb::FirstCentering was{}, first{};
     {
         std::lock_guard<std::mutex> lock(g_cfgLock);
         if (g_cfg.ffb.strength > kFirst) g_cfg.ffb.strength = kFirst;
         g_live.ffb.strength = std::min(g_live.ffb.strength, kFirst);
+        was = {g_cfg.ffb.caster, g_cfg.ffb.fullForceAngle};
+        first = wb::firstCentering(profile, was);
+        g_cfg.ffb.caster = first.rollingReturn;
+        g_cfg.ffb.fullForceAngle = first.fullForceAngle;
     }
     const std::wstring ini = iniFile();
     iniWrite(L"ForceFeedback", L"Strength", std::to_wstring(std::lround(g_live.ffb.strength)).c_str(), ini.c_str());
-    iniWrite(sec.c_str(), L"StrengthLowered", L"1", ini.c_str());
+    if (first.rollingReturn != was.rollingReturn || first.fullForceAngle != was.fullForceAngle) {
+        iniWrite(L"ForceFeedback", L"RollingReturn", std::to_wstring(std::lround(first.rollingReturn)).c_str(), ini.c_str());
+        iniWrite(L"ForceFeedback", L"FullForceAngle", std::to_wstring(std::lround(first.fullForceAngle)).c_str(), ini.c_str());
+        log(fmt(L"%ls: return when rolling starts at %.0f%%, full force at %.0f degrees.", profile, first.rollingReturn, first.fullForceAngle));
+    }
     log(fmt(L"%ls: a strong base, so the overall strength starts at %.0f%%. Raise it in the menu.", profile, g_live.ffb.strength));
 }
 

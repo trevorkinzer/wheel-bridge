@@ -311,6 +311,7 @@ struct Device final : IDirectInputDevice8W {
     HRESULT SetDataFormat(const DIDATAFORMAT*) override { return DI_OK; }
     HRESULT GetCapabilities(DIDEVCAPS* caps) override {
         caps->dwFlags = node->motors && node->writable ? DIDC_FORCEFEEDBACK : 0;
+        if (node->motors && !node->writable) hostLog(node->name + " has motors, but this user may not write to " + node->path + ": no force feedback.");
         return DI_OK;
     }
     HRESULT SetCooperativeLevel(HWND, DWORD level) override {

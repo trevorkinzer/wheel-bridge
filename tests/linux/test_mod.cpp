@@ -173,6 +173,7 @@ struct Rig {
         std::ostringstream ini;
         ini << std::ifstream(m.dir + "/WheelBridge.ini").rdbuf();
         CHECK(ini.str().find("\nStrength=20") != std::string::npos && ini.str().find("StrengthLowered=1") != std::string::npos);
+        CHECK(ini.str().find("\nRollingReturn=100") != std::string::npos && ini.str().find("\nFullForceAngle=60") != std::string::npos);
 
         const int pad = openPad();
         CHECK(pad >= 0);
@@ -213,10 +214,27 @@ struct Rig {
 
 // A VRS base, its settings not in the INI (as after an update), with pedals
 // wired to it. Then Heusinkveld pedals are plugged in and take over.
+// First the base's driver comes up without force feedback.
 template <class Log> static void driveBase(Mod& m, Wheel& base, Log&& log) {
     const auto said = [&](const char* s) { return log().find(s) != std::string::npos; };
+    {
+        Wheel mute;
+        mute.vid = base.vid; mute.pid = base.pid; mute.motors = false;
+        CHECK(mute.open("WB Test Base"));
+        usleep(300000);
+        mute.rest();
+        CHECK(m.until(9000, [&] { return said("no force feedback."); }));
+        m.tick(1500);
+        std::ostringstream ini;
+        ini << std::ifstream(m.dir + "/WheelBridge.ini").rdbuf();
+        CHECK(ini.str().find("\nStrength=20") != std::string::npos);
+        CHECK(ini.str().find("StrengthLowered=1") == std::string::npos);   // not felt yet: the next start is low again
+    }
+    m.tick(500);
+    CHECK(base.open("WB Test Base"));
+    usleep(300000);
     base.rest();
-    CHECK(m.until(9000, [&] { return said("Input devices ready."); }));
+    CHECK(m.until(9000, [&] { return said("force feedback on"); }));
     CHECK(said("VID=0x0483 PID=0xA355, force feedback on") && said("Pedal profile VRS"));
     const std::string hidden = getenv("SDL_GAMECONTROLLER_IGNORE_DEVICES");
     for (const char* id : {"0x0483/0xa355", "0x30b7/0x1001"}) CHECK(hidden.find(id) != std::string::npos);
@@ -226,6 +244,7 @@ template <class Log> static void driveBase(Mod& m, Wheel& base, Log&& log) {
     ini << std::ifstream(m.dir + "/WheelBridge.ini").rdbuf();
     const size_t own = ini.str().find("[Profile.VRS]");
     CHECK(own != std::string::npos && ini.str().find("StrengthLowered=1", own) != std::string::npos);
+    CHECK(ini.str().find("\nRollingReturn=55") != std::string::npos && ini.str().find("\nFullForceAngle=90") != std::string::npos);
 
     const int pad = openPad();
     CHECK(pad >= 0);
@@ -343,7 +362,6 @@ int main(int argc, char** argv) {
     } else if (baseOnly) {
         Wheel w;
         w.vid = 0x0483; w.pid = 0xA355;
-        if (!w.open("WB Test Base")) { std::printf("skipped: uinput refused the test wheel\n"); return 77; }
         g_inCar = true;
         driveBase(m, w, [&] { std::ostringstream o; o << std::ifstream(m.dir + "/WheelBridge.log").rdbuf(); return o.str(); });
     } else {

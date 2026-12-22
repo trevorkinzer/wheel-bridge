@@ -17,6 +17,12 @@ int main() {
     assert(wb::simWheelProfile(L"Asetek") && !wb::simWheelProfile(L"Logitech") && !wb::simWheelProfile(L"MOZA"));
     for (const auto& w : wb::kSimWheels) assert(w.pid && wb::simWheel(w.vid,w.pid)==&w && wb::simDevice(w.vid,w.pid)==wb::SimDevice::None);
     for (const auto& d : wb::kSimDevices) assert(wb::simDevice(d.vid,d.pid)==d.kind);
+    {
+        const auto first = [](const wchar_t* p, double r, double a) { return wb::firstCentering(p,{r,a}); };
+        assert(first(L"Simucube",55,90).rollingReturn==100 && first(L"Simucube",55,90).fullForceAngle==60);
+        assert(first(L"Simucube",60,90).rollingReturn==60 && first(L"Simucube",55,120).fullForceAngle==120);   // the user's own stay
+        assert(first(L"VRS",55,90).rollingReturn==55 && first(L"VRS",55,90).fullForceAngle==90);
+    }
     assert(wb::padBaseline(6,true,false) && wb::padBaseline(7,true,true));
     assert(wb::padBaseline(9,false,false) && !wb::padBaseline(7,true,false));
     {
