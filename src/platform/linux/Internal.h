@@ -14,8 +14,12 @@ namespace wb::lnx {
 extern const pengvin_host_api* g_host;      // null outside PengVIn (tools, tests)
 void hostLog(const std::string& line);
 void* viceHookProc(const char* name);       // the ViceHook functions the plugin looks up
-std::string moduleFile();                   // <mod folder>/WheelBridge.so
+std::string moduleFile();                   // <the folder with the mod's files>/WheelBridge.so
 void windowSize(long& w, long& h);
+
+// InFolder.cpp or InOneFile.cpp, by the way the mod is packaged
+std::string homeDir();                      // settings, log, artwork and sounds
+bool prepareHome();                         // false: its files are not there, so do not start
 
 // GearHook.cpp
 void stageGearHook();                       // inside pengvin_mod_entry only

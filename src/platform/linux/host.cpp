@@ -29,7 +29,6 @@ Script g_script = nullptr, g_unload = nullptr;
 std::atomic<KeyHandler> g_keys{nullptr};
 
 pengvin_utf8_t utf8(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
-std::string text(pengvin_utf8_t s) { return {reinterpret_cast<const char*>(s.data), s.len}; }
 
 // --- Script and natives (script thread) ------------------------------------
 void scriptRegister(HMODULE, Script s) { g_script = s; }
@@ -163,7 +162,7 @@ void hostLog(const std::string& line) {
     else std::fprintf(stderr, "%s\n", line.c_str());
 }
 
-std::string moduleFile() { return (g_host ? text(g_host->mod_dir) : std::string(".")) + "/WheelBridge.so"; }
+std::string moduleFile() { return (g_host ? homeDir() : std::string(".")) + "/WheelBridge.so"; }
 
 void windowSize(long& w, long& h) {
     w = g_width; h = g_height;
@@ -212,6 +211,7 @@ extern "C" __attribute__((visibility("default"))) bool pengvin_mod_entry(const p
         g_host = nullptr;
         return false;
     }
+    if (!prepareHome()) { g_host = nullptr; return false; }
     // The wheel, shifter and handbrake would otherwise also be seated as
     // gamepads (gears pressing A, B, X...). PengVIn reads this list once, when
     // it first looks for controllers, which is after the mods start.

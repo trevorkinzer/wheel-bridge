@@ -3,6 +3,7 @@
 // gamepad that comes out is read back through evdev.
 //
 //   test_mod <WheelBridge.so> <WheelBridge.ini> [seconds to keep driving with the real wheel]
+//   test_mod <wheel-bridge.so> <WheelBridge.ini> onefile     the build with its files inside
 //
 // With the third argument no made-up wheel is used: the first real one drives,
 // and the gamepad's state is printed. Its motors stay off.
@@ -117,6 +118,7 @@ static int axis(int fd, int code) { input_absinfo a{}; return ioctl(fd, EVIOCGAB
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const int real = argc > 3 ? std::atoi(argv[3]) : 0;
+    const bool oneFile = argc > 3 && !std::strcmp(argv[3], "onefile");
     FakeGame::refuse = argc > 3 && !std::strcmp(argv[3], "nohook");   // another build or mod: the gearbox code differs
     if (access("/dev/uinput", R_OK | W_OK) != 0) { std::printf("skipped: no access to /dev/uinput\n"); return 77; }
 
@@ -141,15 +143,19 @@ int main(int argc, char** argv) {
     }
 
     const fs::path repo = fs::absolute(argv[2]).parent_path().parent_path();
-    fs::create_directory(m.dir + "/WheelBridge");
-    for (const char* assets : {"skins", "menu", "sounds"}) fs::create_symlink(repo / assets, m.dir + "/WheelBridge/" + assets);
+    if (!oneFile) fs::create_directory(m.dir + "/WheelBridge");
+    if (!oneFile) for (const char* assets : {"skins", "menu", "sounds"}) fs::create_symlink(repo / assets, m.dir + "/WheelBridge/" + assets);
 
     pengvin_host_api_t& h = m.host;
     h.abi_version = PENGVIN_MOD_ABI_VERSION;
     h.size = sizeof(h);
     h.title_base = FakeGame::kBase;
     h.title_timestamp = 1;
-    h.mod_dir = {reinterpret_cast<const uint8_t*>(m.dir.data()), m.dir.size()};
+    const std::string nowhere = m.dir + "/not-this-folder";   // each build must use the right one
+    const pengvin_utf8_t home{reinterpret_cast<const uint8_t*>(m.dir.data()), m.dir.size()},
+                         wrong{reinterpret_cast<const uint8_t*>(nowhere.data()), nowhere.size()};
+    h.mod_dir = oneFile ? wrong : home;
+    h.data_dir = oneFile ? home : wrong;
     h.log = [](uintptr_t, pengvin_log_level_t, pengvin_utf8_t s) { std::printf("[host] %.*s\n", static_cast<int>(s.len), s.data); };
     h.toast = [](uintptr_t, pengvin_utf8_t s, uint32_t) { std::printf("[toast] %.*s\n", static_cast<int>(s.len), s.data); };
     h.natives.exists = exists;
@@ -172,6 +178,10 @@ int main(int argc, char** argv) {
     CHECK(!entry(&h, &m.cb));                       // another game build: refused
     h.title_timestamp = 1794606036;
     if (!entry(&h, &m.cb)) { std::printf("FAIL: the mod refused to start\n"); return 1; }
+
+    CHECK(!fs::exists(nowhere));
+    if (oneFile) for (const char* f : {"/WheelBridge/skins/racing/skin.ini", "/WheelBridge/menu/neon/theme.ini", "/WheelBridge/sounds", "/LICENSE"})
+        CHECK(fs::exists(m.dir + f));
 
     bool stopped = false;
     if (real) {

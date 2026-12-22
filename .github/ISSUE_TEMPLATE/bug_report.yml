@@ -5,12 +5,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! The log file is the most useful part: `WheelBridge.log`, in the mod's folder (`~/.local/share/PengVIn/mods/wheel-bridge`).
+        Thanks for reporting! The log file is the most useful part: `WheelBridge.log`, in `~/.local/share/PengVIn/mods/.pengvin/data/wheel-bridge` (or in `mods/wheel-bridge` if you built it as a folder).
   - type: input
     id: version
     attributes:
       label: Wheel Bridge version or commit
-      placeholder: 0.9.0-beta
+      placeholder: 0.9.0-beta-linux.1
     validations:
       required: true
   - type: input

@@ -17,7 +17,7 @@ body:
     id: version
     attributes:
       label: Wheel Bridge version
-      placeholder: 0.9.0-beta
+      placeholder: 0.9.0-beta-linux.1
     validations:
       required: true
   - type: checkboxes
@@ -42,4 +42,4 @@ body:
     id: log
     attributes:
       label: Log file
-      description: Drag in WheelBridge.log from the mod's folder. The first lines list your devices.
+      description: Drag in WheelBridge.log from mods/.pengvin/data/wheel-bridge (or mods/wheel-bridge if you built it as a folder). The first lines list your devices.

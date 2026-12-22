@@ -22,22 +22,12 @@ Other devices may work, but nobody has tried them on this port. [Tell me how you
 
 1. **Wheel driver.** The T300RS needs [hid-tmff2](https://github.com/Kimplul/hid-tmff2) for force feedback. On Arch and CachyOS, install `hid-tmff2-dkms-git` from the AUR, then plug the wheel in again. For another wheel, check which Linux driver it needs.
 
-2. **Build and install the mod.** You need CMake, a C++17 compiler and PengVIn's source, by default in `~/PengVIn`.
-
-   ```sh
-   git clone https://github.com/trevorkinzer/wheel-bridge.git
-   cd wheel-bridge
-   cmake -B build-linux
-   cmake --build build-linux -j
-   cmake --install build-linux --prefix ~/.local/share/PengVIn/mods/wheel-bridge
-   ```
-
-   If the source is elsewhere, add `-DPENGVIN_SDK=<PengVIn source>/crates/pengvin-mod/include` to the first `cmake`.
+2. **Add the mod.** Download [`wheel-bridge.so`](https://github.com/trevorkinzer/wheel-bridge/releases/latest/download/wheel-bridge.so). In PengVIn's launcher open **Mods**, press **Add mod** and choose the file. If no mods folder is set yet, set one first with **Choose folder**.
 
 3. **ODDOR HANDBRAKE only.** Linux ignores it without this rule. Install it, then plug the handbrake in again.
 
    ```sh
-   sudo cp packaging/linux/70-oddor-handbrake.rules /etc/udev/rules.d/
+   sudo curl -fLo /etc/udev/rules.d/70-oddor-handbrake.rules https://raw.githubusercontent.com/trevorkinzer/wheel-bridge/linux-port/packaging/linux/70-oddor-handbrake.rules
    sudo udevadm control --reload
    ```
 
@@ -47,9 +37,11 @@ Other devices may work, but nobody has tried them on this port. [Tell me how you
    echo 1021 1888 | sudo tee /sys/bus/usb/drivers/usbhid/new_id
    ```
 
-4. **Switch it on.** In PengVIn's launcher open **Mods**, choose `~/.local/share/PengVIn/mods` and enable **Wheel Bridge**. Restart the game if it was running.
+4. **Switch it on.** In **Mods**, enable **Wheel Bridge**. Restart the game if it was running.
 
-To update, pull and repeat step 2. Your settings are kept.
+**To update:** press **Open folder** in **Mods**, delete `wheel-bridge.so`, then add the new one and switch it on. Your settings are kept.
+
+You can also [build it yourself](docs/LINUX.md#build-from-source).
 
 ## First drive
 
