@@ -12,6 +12,11 @@ int main() {
     assert(wb::extraHardware(L"",0x0483,0xA3D7) && wb::extraHardware(L"",0x3670,0x0A04));
     assert(!wb::extraHardware(L"",0x0483,0xA3DF) && !wb::extraHardware(L"",0x0483,0x5740));   // pedals; another maker's chip
     assert(wb::simDevice(0x0483,0xA3DF)==wb::SimDevice::Pedals && wb::simDevice(0x3670,0x0A04)==wb::SimDevice::Handbrake);
+    assert(wb::simWheel(0x0483,0xA355)->strong && !wb::simWheel(0x11FF,0x3245)->strong);
+    assert(!wb::simWheel(0x0483,0x5740) && !wb::simWheel(0x1209,1) && !wb::simWheel(0x3670,0x0A04));
+    assert(wb::simWheelProfile(L"Asetek") && !wb::simWheelProfile(L"Logitech") && !wb::simWheelProfile(L"MOZA"));
+    for (const auto& w : wb::kSimWheels) assert(w.pid && wb::simWheel(w.vid,w.pid)==&w && wb::simDevice(w.vid,w.pid)==wb::SimDevice::None);
+    for (const auto& d : wb::kSimDevices) assert(wb::simDevice(d.vid,d.pid)==d.kind);
     assert(wb::padBaseline(6,true,false) && wb::padBaseline(7,true,true));
     assert(wb::padBaseline(9,false,false) && !wb::padBaseline(7,true,false));
     {

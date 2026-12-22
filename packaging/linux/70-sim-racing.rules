@@ -1,5 +1,6 @@
-# Pedals and handbrakes with axes but no button: Linux does not take them for
-# joysticks, so the logged-in user has no access to them.
+# Pedals, handbrakes and bases with axes but no button, or few of either: Linux
+# may not take them for joysticks, and then the logged-in user has no access to
+# them. Most ids are from https://github.com/JacKeTUs/simracing-hwdb.
 #
 #   sudo cp 70-sim-racing.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload
@@ -14,4 +15,63 @@ ATTRS{idVendor}=="0483", ATTRS{idProduct}=="0530", TAG+="uaccess"
 ATTRS{idVendor}=="0483", ATTRS{idProduct}=="a3df", TAG+="uaccess"
 ATTRS{idVendor}=="0483", ATTRS{idProduct}=="a4a8", TAG+="uaccess"
 ATTRS{idVendor}=="0483", ATTRS{idProduct}=="a3de", TAG+="uaccess"
+# More handbrakes
+# Fanatec ClubSport
+ATTRS{idVendor}=="0eb7", ATTRS{idProduct}=="1a93", TAG+="uaccess"
+# Heusinkveld
+ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="8b82", TAG+="uaccess"
+# Heusinkveld v2
+ATTRS{idVendor}=="30b7", ATTRS{idProduct}=="1002", TAG+="uaccess"
+# Sim-Lab XB1
+ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="e760", TAG+="uaccess"
+# More pedals
+# Asetek Invicta
+ATTRS{idVendor}=="2433", ATTRS{idProduct}=="f100", TAG+="uaccess"
+# Asetek Forte
+ATTRS{idVendor}=="2433", ATTRS{idProduct}=="f101", TAG+="uaccess"
+# Cammus CP5
+ATTRS{idVendor}=="3416", ATTRS{idProduct}=="1018", TAG+="uaccess"
+# Cammus LC100
+ATTRS{idVendor}=="3416", ATTRS{idProduct}=="1019", TAG+="uaccess"
+# Fanatec CSL Elite LC
+ATTRS{idVendor}=="0eb7", ATTRS{idProduct}=="6204", TAG+="uaccess"
+# Fanatec CSL
+ATTRS{idVendor}=="0eb7", ATTRS{idProduct}=="6205", TAG+="uaccess"
+# Fanatec CSL Elite v2
+ATTRS{idVendor}=="0eb7", ATTRS{idProduct}=="6206", TAG+="uaccess"
+# Heusinkveld Sprint
+ATTRS{idVendor}=="30b7", ATTRS{idProduct}=="1001", TAG+="uaccess"
+# Heusinkveld Ultimate
+ATTRS{idVendor}=="30b7", ATTRS{idProduct}=="1003", TAG+="uaccess"
+# Leo Bodnar
+ATTRS{idVendor}=="1dd2", ATTRS{idProduct}=="100c", TAG+="uaccess"
+# Leo Bodnar load cell
+ATTRS{idVendor}=="1dd2", ATTRS{idProduct}=="22d0", TAG+="uaccess"
+# Logitech RS
+ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c277", TAG+="uaccess"
+# PXN A30
+ATTRS{idVendor}=="11ff", ATTRS{idProduct}=="a301", TAG+="uaccess"
+# Simgrade VX-Pro
+ATTRS{idVendor}=="1209", ATTRS{idProduct}=="3115", TAG+="uaccess"
+# SIMJACK Pro
+ATTRS{idVendor}=="2497", ATTRS{idProduct}=="5757", TAG+="uaccess"
+# Simnet SP
+ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="a301", TAG+="uaccess"
+# SimRuito
+ATTRS{idVendor}=="5487", ATTRS{idProduct}=="5401", TAG+="uaccess"
+# Simsonn
+ATTRS{idVendor}=="ddfd", ATTRS{idProduct}=="5008", TAG+="uaccess"
+# Simsonn Plus X
+ATTRS{idVendor}=="ddfd", ATTRS{idProduct}=="6011", TAG+="uaccess"
+# SIMTRECS ProPedal GT
+ATTRS{idVendor}=="03eb", ATTRS{idProduct}=="2406", TAG+="uaccess"
+# Thrustmaster T-LCM
+ATTRS{idVendor}=="044f", ATTRS{idProduct}=="b371", TAG+="uaccess"
+# VRS DirectForce Pro
+ATTRS{idVendor}=="0483", ATTRS{idProduct}=="a3be", TAG+="uaccess"
+# Wheelbases with too few axes and buttons of their own: Cammus C5 and C12, VRS DirectForce Pro, MMOS
+ATTRS{idVendor}=="3416", ATTRS{idProduct}=="0301", TAG+="uaccess"
+ATTRS{idVendor}=="3416", ATTRS{idProduct}=="0302", TAG+="uaccess"
+ATTRS{idVendor}=="0483", ATTRS{idProduct}=="a355", TAG+="uaccess"
+ATTRS{idVendor}=="f055", ATTRS{idProduct}=="0ffb", TAG+="uaccess"
 LABEL="sim_racing_end"

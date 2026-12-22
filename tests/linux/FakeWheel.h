@@ -22,6 +22,7 @@ struct Wheel {
     bool motor = false;
     bool updatedDamperPulls = false;     // what hid-tmff2 may make of a damper that is updated
     bool simucube = false;               // a pedal-less base run by the kernel's hid-pidff, with its faults
+    uint16_t vid = 0, pid = 0;           // another maker's wheel; 0 = a Thrustmaster
     bool signedLeft = false;             // hid-pidff from Linux 7.1: the left limit is read as signed
     std::atomic<int> damperUpdates{0}, made{0}, wrongType{0};
     std::atomic<int> gain{-1}, autocenter{-1}, x{0};
@@ -41,6 +42,7 @@ struct Wheel {
         uinput_setup s{};
         s.id = {BUS_VIRTUAL, 0x044F, 0xFFF0, 1};
         if (simucube) s.id = {BUS_VIRTUAL, 0x16D0, 0x0D60, 1};
+        if (vid) s.id = {BUS_VIRTUAL, vid, pid, 1};
         s.ff_effects_max = 16;
         std::snprintf(s.name, sizeof(s.name), "%s", name);
         if (ioctl(fd, UI_DEV_SETUP, &s) < 0 || ioctl(fd, UI_DEV_CREATE) < 0) return false;

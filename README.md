@@ -16,7 +16,13 @@ These are the only devices tried so far, all in the game on CachyOS:
 | **Thrustmaster TH8A** | Gears, neutral and reverse (5th to 7th not driven yet) |
 | **ODDOR HANDBRAKE** | Analog handbrake |
 
-**Prepared, not driven yet:** Simucube 1 and 2, VNM pedals and shifter, Simagic TB-RS and TB-1 handbrakes, and steering wheels with their own USB cable (Conspit). They pass a test with made-up devices only. [Details](docs/LINUX.md#simucube-vnm-simagic-conspit).
+**Prepared, not driven yet:**
+
+- **Wheels:** Simucube 1 and 2, Asetek, Cammus, VRS DirectForce Pro, Simagic, PXN, Lite Star GT987, AccuForce Pro, FFBeast, OpenFFBoard, MMOS, and more Logitech models (G Pro, G923 in PlayStation mode, Driving Force Pro, MOMO). MOZA, Fanatec, Turtle Beach and the other Logitech wheels come from the original mod.
+- **USB pedals and handbrakes:** VNM, Simagic, Heusinkveld, Asetek, Cammus, Fanatec, Simsonn and [others](packaging/linux/70-sim-racing.rules).
+- **Steering wheels with their own USB cable:** Conspit.
+
+They are recognized by their USB ids or name; made-up devices stood in for some of them in the tests. [Details](docs/LINUX.md#direct-drive-bases-and-separate-pedals).
 
 Other devices may work, but nobody has tried them on this port. [Tell me how yours goes](https://github.com/trevorkinzer/wheel-bridge/issues/new/choose).
 
@@ -31,10 +37,10 @@ Do only the rows for devices you have, then unplug those devices and plug them i
 | Thrustmaster T300RS | Install [hid-tmff2](https://github.com/Kimplul/hid-tmff2) for force feedback. On Arch and CachyOS: `hid-tmff2-dkms-git` from the AUR |
 | Thrustmaster TH8A | Nothing |
 | ODDOR HANDBRAKE | [Rule A](#rule-a-oddor-handbrake) |
-| Simucube base | No driver to install. Base firmware 1.0.49 or newer; Linux 6.15 or newer is better. [More](docs/LINUX.md#simucube-vnm-simagic-conspit) |
-| VNM pedals, Simagic handbrake | [Rule B](#rule-b-vnm-pedals-and-simagic-handbrake) |
+| Simucube base | No driver to install. Base firmware 1.0.49 or newer; Linux 6.15 or newer is better. [More](docs/LINUX.md#direct-drive-bases-and-separate-pedals) |
+| Cammus, VRS or MMOS base; separate USB pedals or handbrake | [Rule B](#rule-b-separate-pedals-and-handbrakes) |
 | VNM shifter, Conspit wheel on its own USB cable | Nothing |
-| Another wheel | Check which Linux driver it needs for force feedback |
+| Another wheel | Install the [driver it needs](docs/LINUX.md#force-feedback-drivers), if any |
 
 #### Rule A: ODDOR handbrake
 
@@ -51,9 +57,9 @@ Attaching by itself after a reboot is not confirmed yet. If the handbrake is mis
 echo 1021 1888 | sudo tee /sys/bus/usb/drivers/usbhid/new_id
 ```
 
-#### Rule B: VNM pedals and Simagic handbrake
+#### Rule B: separate pedals and handbrakes
 
-Linux gives you no access to devices without buttons unless a rule says so.
+Linux may give you no access to devices with few or no buttons unless a rule says so. This one covers [these devices](packaging/linux/70-sim-racing.rules); if you installed it before, install it again for the new ones.
 
 ```sh
 sudo curl -fLo /etc/udev/rules.d/70-sim-racing.rules https://raw.githubusercontent.com/trevorkinzer/wheel-bridge/linux-port/packaging/linux/70-sim-racing.rules
@@ -73,8 +79,8 @@ You can also [build it yourself](docs/LINUX.md#build-from-source).
 
 Get in a car, park, and press <kbd>&#92;</kbd> to open the menu. Arrows move and change, Enter selects, Backspace goes back.
 
-1. **Force feedback > Overall strength:** start around 40 and raise it in small steps. A Simucube starts at 20 by itself; keep your hands clear of the spokes the first time.
-2. **Calibrate pedals:** needed for separate USB pedals such as VNM's. Until then a pedal may do nothing or the wrong thing. On a T300RS it is automatic.
+1. **Force feedback > Overall strength:** start around 40 and raise it in small steps. Most direct-drive bases start at 20 by themselves, but not MOZA, Fanatec or Turtle Beach: lower those before you drive. Keep your hands clear of the spokes the first time.
+2. **Calibrate pedals:** needed for separate USB pedals. With a MOZA, Logitech, Thrustmaster, Fanatec or Turtle Beach wheel, first set `SeparateDevice=1` in `[Pedals]` of [`WheelBridge.ini`](docs/LINUX.md#where-the-files-are). Until then a pedal may do nothing or the wrong thing. On a T300RS it is automatic.
 3. **Shifter:** assign each gear, then turn on **Gearbox & clutch > Manual gearbox**.
 4. **Steering > Softer around center:** optional. Less twitchy near the middle, without a dead zone. New in this port.
 

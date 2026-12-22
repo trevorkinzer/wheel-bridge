@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace wb::lnx {
 
@@ -78,6 +79,13 @@ inline void keepPidffLimits(ff_effect& e) {
         c.left_saturation = std::min(c.left_saturation, kPidffLimit);
         c.right_saturation = std::min(c.right_saturation, kPidffLimit);
     }
+}
+
+// The driver's own project (universal-pidff, installed with DKMS) has the same
+// fault on any kernel: a module from outside the kernel's source counts as faulty.
+inline bool pidffFaulty(std::string_view driver, int major, int minor, bool outOfTree) {
+    const bool since71 = major > 7 || (major == 7 && minor >= 1);
+    return (driver == "hid-generic" && since71) || (driver == "hid-universal-pidff" && (since71 || outOfTree));
 }
 
 }  // namespace wb::lnx

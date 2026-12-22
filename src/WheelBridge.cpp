@@ -1818,7 +1818,7 @@ BOOL CALLBACK collectDevice(const DIDEVICEINSTANCEW* item, VOID* data) {
 // Racing wheels recognized without any setting, and the pedal profile each
 // uses. Pedal axes and calibration differ per brand (a Logitech G29 puts
 // the throttle on Y and reports its pedals reversed).
-struct KnownWheel { uint16_t vid, pid; const wchar_t* profile; };
+using KnownWheel = wb::WheelId;
 const KnownWheel kKnownWheels[] = {
     {0x346E, 0, L"MOZA"},
     {0x046D, 0xC24F, L"Logitech"},  // G29
@@ -1829,19 +1829,20 @@ const KnownWheel kKnownWheels[] = {
     {0x046D, 0xC299, L"Logitech"},  // G25
     {0x046D, 0xC29A, L"Logitech"},  // Driving Force GT
     {0x046D, 0xC294, L"Logitech"},  // Driving Force / Pro
+    {0x046D, 0xC295, L"Logitech"},  // MOMO
+    {0x046D, 0xC298, L"Logitech"},  // Driving Force Pro
+    {0x046D, 0xC267, L"Logitech"},  // G923 (PlayStation mode)
+    {0x046D, 0xC272, L"Logitech", true},   // G Pro
     {0x044F, 0, L"Thrustmaster"},
     {0x0EB7, 0, L"Fanatec"},
     {0x10F5, 0, L"TurtleBeach"},   // VelocityOne Race (the Multi-Shift is a shifter, below)
-    {0x16D0, 0x0D5A, L"Simucube"},  // 1
-    {0x16D0, 0x0D61, L"Simucube"},  // 2 Sport
-    {0x16D0, 0x0D60, L"Simucube"},  // 2 Pro
-    {0x16D0, 0x0D5F, L"Simucube"},  // 2 Ultimate
 };
 
 const KnownWheel* knownWheel(const Candidate& c) {
+    if (wb::simDevice(c.vid, c.pid) != wb::SimDevice::None) return nullptr;   // a wheel brand's USB pedals
     for (const KnownWheel& k : kKnownWheels)
         if (c.vid == k.vid && (!k.pid || c.pid == k.pid)) return &k;
-    return nullptr;
+    return wb::simWheel(c.vid, c.pid);
 }
 
 bool excluded(const Candidate& c, const DeviceMatch& m) {
@@ -1860,6 +1861,7 @@ struct PedalSetup {
     AxisId throttleAxis = kZ, brakeAxis = kRz, clutchAxis = kSlider0;
     wb::PedalConfig throttle, brake, clutch;
     bool clutchEnabled = true;
+    bool usbPedals = false;   // a separate USB set is used once found, without SeparateDevice=1
     bool ownDevice = false;   // the base has no pedals: only a separate set counts
 };
 PedalSetup g_setup;
@@ -1882,7 +1884,8 @@ void loadPedalSetup(const std::wstring& profile, bool reconnect = true) {
         // [Profile.<brand>]; defaults fit Logitech's DirectInput layout, and
         // calibration is automatic (reversed pedals are handled).
         const std::wstring sec = L"Profile." + profile;
-        p.ownDevice = profile == L"Simucube" && !iniBool(sec.c_str(), L"PedalsOnBase", false);
+        p.usbPedals = wb::simWheelProfile(profile) && !iniBool(sec.c_str(), L"PedalsOnBase", false);
+        p.ownDevice = p.usbPedals && profile == L"Simucube";
         p.throttleAxis = iniAxis(sec.c_str(), L"ThrottleAxis", kY);
         p.brakeAxis = iniAxis(sec.c_str(), L"BrakeAxis", kRz);
         p.clutchAxis = iniAxis(sec.c_str(), L"ClutchAxis", kSlider0);
@@ -2120,13 +2123,15 @@ bool openPedals(const std::vector<Candidate>& all, const GUID& wheel, HWND windo
     return true;
 }
 
-// Simucube bases come without pedals: a USB set is used without SeparateDevice=1.
-// Until it is there every pedal is released, never read from the base's axes.
-bool pedalsWanted() { return g_wheel && !g_pedals && g_setup.ownDevice; }
+// The bases in wb::kSimWheels use a USB set without SeparateDevice=1. Until it is
+// there a Simucube, which has no pedals, reads every pedal as released, never
+// from its own axes; the others may have pedals wired to the base.
+bool pedalsWanted() { return g_wheel && !g_pedals && g_setup.usbPedals; }
 
 // A direct-drive base can hurt at full force: the first time, begin low.
-void beginGently() {
-    if (iniBool(L"Profile.Simucube", L"StrengthLowered", false)) return;
+void beginGently(const wchar_t* profile) {
+    const std::wstring sec = std::wstring(L"Profile.") + profile;
+    if (iniBool(sec.c_str(), L"StrengthLowered", false)) return;
     constexpr double kFirst = 20;
     {
         std::lock_guard<std::mutex> lock(g_cfgLock);
@@ -2135,8 +2140,8 @@ void beginGently() {
     }
     const std::wstring ini = iniFile();
     iniWrite(L"ForceFeedback", L"Strength", std::to_wstring(std::lround(g_live.ffb.strength)).c_str(), ini.c_str());
-    iniWrite(L"Profile.Simucube", L"StrengthLowered", L"1", ini.c_str());
-    log(fmt(L"Simucube: a strong base, so the overall strength starts at %.0f%%. Raise it in the menu.", g_live.ffb.strength));
+    iniWrite(sec.c_str(), L"StrengthLowered", L"1", ini.c_str());
+    log(fmt(L"%ls: a strong base, so the overall strength starts at %.0f%%. Raise it in the menu.", profile, g_live.ffb.strength));
 }
 
 bool openDevices(bool verbose) {
@@ -2166,7 +2171,7 @@ bool openDevices(bool verbose) {
     }
     if (!wheel) { if (verbose) log(L"No racing wheel found (or none matches [Wheel]). Will keep looking."); return false; }
     const KnownWheel* known = knownWheel(*wheel);
-    if (known && !std::wcscmp(known->profile, L"Simucube")) beginGently();
+    if (known && known->strong) beginGently(known->profile);
     g_wheel = openDevice(*wheel, window, g_live.ffb.enabled);
     if (!g_wheel) { if (verbose) log(L"Could not open '" + wheel->name + L"'."); return false; }
     setDeviceName(g_wheelName, wheel->name.c_str());
@@ -2267,7 +2272,7 @@ struct PedalMemo { const wchar_t* name; long rest, full; AxisId axis; GUID wheel
 PedalMemo g_pedalMemo[3]{};
 
 double pedal(const wchar_t* name, const wb::PedalConfig& cfg, PedalState& st, long raw, AxisId axis) {
-    if (pedalsWanted()) return 0.0;
+    if (pedalsWanted() && g_setup.ownDevice) return 0.0;
     if (!st.ready) {
         PedalMemo* memo = nullptr;
         for (PedalMemo& m : g_pedalMemo)

@@ -56,6 +56,11 @@ int main() {
         CHECK(plain(k.left_saturation) >= least && faulty(k.left_saturation) >= least && plain(k.right_saturation) >= least);
         CHECK(k.left_saturation == k.right_saturation && f.u.condition[1].left_saturation == k.left_saturation);
     }
+    using wb::lnx::pidffFaulty;
+    CHECK(!pidffFaulty("hid-generic", 7, 0, false) && pidffFaulty("hid-generic", 7, 1, false) && pidffFaulty("hid-generic", 8, 0, false));
+    CHECK(!pidffFaulty("hid-universal-pidff", 6, 18, false) && pidffFaulty("hid-universal-pidff", 7, 3, false));
+    CHECK(pidffFaulty("hid-universal-pidff", 6, 18, true));   // installed with DKMS
+    CHECK(!pidffFaulty("hid-generic", 6, 18, true) && !pidffFaulty("simagic-ff", 7, 3, true) && !pidffFaulty("tmff2", 7, 3, true));
     std::printf(failures ? "%d failure(s)\n" : "effects: ok\n", failures);
     return failures != 0;
 }

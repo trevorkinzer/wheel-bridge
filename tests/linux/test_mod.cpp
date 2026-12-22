@@ -5,6 +5,7 @@
 //   test_mod <WheelBridge.so> <WheelBridge.ini> [seconds to keep driving with the real wheel]
 //   test_mod <wheel-bridge.so> <WheelBridge.ini> onefile     the build with its files inside
 //   test_mod <WheelBridge.so> <WheelBridge.ini> rig          a base, pedals, shifter, handbrake and rim of five makers
+//   test_mod <WheelBridge.so> <WheelBridge.ini> base         a base with pedals wired to it, then USB pedals are plugged in
 //
 // The devices really plugged in are hidden from the mod, except with seconds.
 // With the third argument no made-up wheel is used: the first real one drives,
@@ -210,9 +211,47 @@ struct Rig {
     }
 };
 
+// A VRS base, its settings not in the INI (as after an update), with pedals
+// wired to it. Then Heusinkveld pedals are plugged in and take over.
+template <class Log> static void driveBase(Mod& m, Wheel& base, Log&& log) {
+    const auto said = [&](const char* s) { return log().find(s) != std::string::npos; };
+    base.rest();
+    CHECK(m.until(9000, [&] { return said("Input devices ready."); }));
+    CHECK(said("VID=0x0483 PID=0xA355, force feedback on") && said("Pedal profile VRS"));
+    const std::string hidden = getenv("SDL_GAMECONTROLLER_IGNORE_DEVICES");
+    for (const char* id : {"0x0483/0xa355", "0x30b7/0x1001"}) CHECK(hidden.find(id) != std::string::npos);
+    m.tick(1000);
+    CHECK(base.gain == 13107);                      // 20 %
+    std::ostringstream ini;
+    ini << std::ifstream(m.dir + "/WheelBridge.ini").rdbuf();
+    const size_t own = ini.str().find("[Profile.VRS]");
+    CHECK(own != std::string::npos && ini.str().find("StrengthLowered=1", own) != std::string::npos);
+
+    const int pad = openPad();
+    CHECK(pad >= 0);
+    base.set(EV_ABS, ABS_Y, 0); m.tick(200);
+    CHECK(axis(pad, ABS_RZ) > 900 && axis(pad, ABS_Z) == 0);
+    base.set(EV_ABS, ABS_Y, 1023); m.tick(200);
+    CHECK(axis(pad, ABS_RZ) == 0);
+
+    Gadget pedals;
+    CHECK(pedals.open("WB Test A", 0x30B7, 0x1001, {ABS_Y, ABS_RZ, ABS_THROTTLE}, 4));   // buttons: see Rig
+    CHECK(m.until(12000, [&] { return said("Pedals: 'WB Test A' VID=0x30B7 PID=0x1001."); }));
+    m.tick(500);
+    CHECK(axis(pad, ABS_RZ) == 0 && axis(pad, ABS_Z) == 0);
+    base.set(EV_ABS, ABS_Y, 0); m.tick(200);
+    CHECK(axis(pad, ABS_RZ) == 0);                  // the base's own no longer count
+    pedals.set(EV_ABS, ABS_Y, 4095); m.tick(200);
+    CHECK(axis(pad, ABS_RZ) > 900 && axis(pad, ABS_Z) == 0);
+    pedals.set(EV_ABS, ABS_Y, 0); pedals.set(EV_ABS, ABS_RZ, 4095); m.tick(200);
+    CHECK(axis(pad, ABS_Z) > 900 && axis(pad, ABS_RZ) == 0);
+    close(pad);
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const bool rig = argc > 3 && !std::strcmp(argv[3], "rig");
+    const bool baseOnly = argc > 3 && !std::strcmp(argv[3], "base");
     const int real = argc > 3 ? std::atoi(argv[3]) : 0;
     const bool oneFile = argc > 3 && !std::strcmp(argv[3], "onefile");
     FakeGame::refuse = argc > 3 && !std::strcmp(argv[3], "nohook");   // another build or mod: the gearbox code differs
@@ -230,7 +269,7 @@ int main(int argc, char** argv) {
         bool wheel = false, forces = false, simucube = false;
         for (std::string l; std::getline(in, l);) {
             if (l[0] == '[') { wheel = l.rfind("[Wheel]", 0) == 0; forces = l.rfind("[ForceFeedback]", 0) == 0; }
-            if (!real && wheel && l.rfind("NameContains=", 0) == 0) l = rig ? "NameContains=" : "NameContains=WB Test";
+            if (!real && wheel && l.rfind("NameContains=", 0) == 0) l = rig || baseOnly ? "NameContains=" : "NameContains=WB Test";
             if (real && l.rfind("Enabled=", 0) == 0 && forces) l = "Enabled=0";   // never move a real wheel from a test
             if (!real && wheel && l.rfind("PauseForController=", 0) == 0) l = "PauseForController=0";
             if (l[0] == '[') simucube = l.rfind("[Profile.Simucube]", 0) == 0;
@@ -300,6 +339,12 @@ int main(int argc, char** argv) {
     } else if (rig) {
         g_inCar = true;
         five.drive(m, [&] { std::ostringstream o; o << std::ifstream(m.dir + "/WheelBridge.log").rdbuf(); return o.str(); });
+    } else if (baseOnly) {
+        Wheel w;
+        w.vid = 0x0483; w.pid = 0xA355;
+        if (!w.open("WB Test Base")) { std::printf("skipped: uinput refused the test wheel\n"); return 77; }
+        g_inCar = true;
+        driveBase(m, w, [&] { std::ostringstream o; o << std::ifstream(m.dir + "/WheelBridge.log").rdbuf(); return o.str(); });
     } else {
         Wheel w;
         if (!w.open()) { std::printf("skipped: uinput refused the test wheel\n"); return 77; }

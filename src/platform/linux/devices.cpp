@@ -124,13 +124,18 @@ std::string lowered(std::string s) {
 bool hasPidffFault(const Node& n) {
     utsname u{};
     int major = 0, minor = 0;
-    if (uname(&u) != 0 || std::sscanf(u.release, "%d.%d", &major, &minor) != 2 || major < 7 || (major == 7 && minor < 1)) return false;
+    if (uname(&u) != 0 || std::sscanf(u.release, "%d.%d", &major, &minor) != 2) return false;
     char driver[256]{};
     const std::string link = "/sys/class/input/" + n.path.substr(n.path.rfind('/') + 1) + "/device/device/driver";
-    if (readlink(link.c_str(), driver, sizeof(driver) - 1) <= 0) return n.vid == kVidSimucube;
+    if (readlink(link.c_str(), driver, sizeof(driver) - 1) <= 0) return n.vid == kVidSimucube && pidffFaulty("hid-generic", major, minor, false);
     const char* name = std::strrchr(driver, '/');
     name = name ? name + 1 : driver;
-    return !std::strcmp(name, "hid-generic") || !std::strcmp(name, "hid-universal-pidff");
+    char taint[16]{};
+    if (FILE* f = std::fopen("/sys/module/hid_universal_pidff/taint", "r")) {
+        if (!std::fgets(taint, sizeof(taint), f)) taint[0] = 0;
+        std::fclose(f);
+    }
+    return pidffFaulty(name, major, minor, std::strchr(taint, 'O') != nullptr);
 }
 
 NodePtr openNode(const std::string& path) {
@@ -458,6 +463,7 @@ std::string ignoredPads(const std::string& already) {
     };
     add(0x044F, 0xB66E); add(0x044F, 0xB66D); add(0x044F, 0xB660); add(0x1021, 0x1888);
     for (const SimDeviceId& d : kSimDevices) add(static_cast<uint16_t>(d.vid), static_cast<uint16_t>(d.pid));
+    for (const WheelId& w : kSimWheels) add(w.vid, w.pid);
     std::lock_guard<std::mutex> lock(g_lock);
     refresh();
     for (const NodePtr& n : g_nodes) {
