@@ -21,6 +21,7 @@ struct SteeringConfig {
     double gain = 1.0;          // >1 reaches full lock with less wheel rotation
     double deadzoneComp = 0.0;  // 0..0.5, offsets the game's stick deadzone
     double innerDeadzone = 0.0; // 0..0.5, ignored wheel movement around center
+    double centerSoftness = 0.0; // 0..0.8, less steering per degree around center, same full lock
     bool invert = false;
     double speedBoost = 0.0;    // extra gain at speed: 0.5 = +50% at boostFullKmh
     double boostFullKmh = 100;  // speed where the boost is complete
@@ -34,6 +35,24 @@ inline double steeringGainAtSpeed(const SteeringConfig& c, double speedKmh) {
     const double t = std::clamp(speedKmh / full, 0.0, 1.0);
     const double s = t * t * (3.0 - 2.0 * t);
     return c.gain * (1.0 + std::clamp(c.speedBoost, 0.0, 3.0) * s);
+}
+
+// Softer steering around center: the slope there drops by `softness`, with no
+// dead zone, and full lock stays where it was. `x` is 0..1.
+inline double softCenter(double x, double softness) {
+    const double c = std::clamp(softness, 0.0, 0.8);
+    return (1.0 - c) * x + c * x * x * x;
+}
+
+// The input that gives `y` through softCenter (it always rises, so halving finds it).
+inline double softCenterInverse(double y, double softness) {
+    if (!(softness > 0.0)) return y;
+    double lo = 0.0, hi = 1.0;
+    for (int i = 0; i < 30; ++i) {
+        const double mid = (lo + hi) / 2.0;
+        (softCenter(mid, softness) < y ? lo : hi) = mid;
+    }
+    return (lo + hi) / 2.0;
 }
 
 // Steering: 0..65535 wheel position -> -32768..32767 stick X.
@@ -51,7 +70,8 @@ inline int16_t steeringToStick(long raw, const SteeringConfig& c) {
     // of the wheel's travel (about 2 degrees on 900): straight through zero,
     // no step from nothing to the boost when the rim crosses the middle.
     constexpr double kRamp = 0.004;
-    scaled = scaled >= kRamp ? comp + (1.0 - comp) * scaled : scaled / kRamp * (comp + (1.0 - comp) * kRamp);
+    const auto curve = [&](double v) { return comp + (1.0 - comp) * softCenter(v, c.centerSoftness); };
+    scaled = scaled >= kRamp ? curve(scaled) : scaled / kRamp * curve(kRamp);
     const double out = std::copysign(std::clamp(scaled, 0.0, 1.0), x) * 32767.0;
     return static_cast<int16_t>(std::lround(out));
 }
@@ -332,10 +352,10 @@ struct DriftFeedback {
 // The wheel position (fraction of half the rotation, right positive) that
 // steers the front wheels `steerDeg`, with full lock at `lockDeg`, through
 // the current steering mapping (gain at this speed, inner deadzone).
-inline double wheelForSteer(double steerDeg, double lockDeg, double gain, double innerDeadzone = 0.0) {
+inline double wheelForSteer(double steerDeg, double lockDeg, double gain, double innerDeadzone = 0.0, double softness = 0.0) {
     if (!(lockDeg > 1.0) || !(gain > 0.01)) return 0.0;
-    const double s = std::clamp(std::fabs(steerDeg) / lockDeg, 0.0, 1.0);
-    if (s <= 0.0) return 0.0;
+    const double s = softCenterInverse(std::clamp(std::fabs(steerDeg) / lockDeg, 0.0, 1.0), softness);
+    if (!(std::fabs(steerDeg) > 0.0)) return 0.0;
     const double inner = std::clamp(innerDeadzone, 0.0, 0.5);
     const double f = (s * (1.0 - inner) + inner) / gain;
     return std::copysign(std::clamp(f, 0.0, 1.0), steerDeg);

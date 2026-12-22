@@ -70,6 +70,17 @@ int main() {
         CHECK(steeringToStick(r + 1, s) - steeringToStick(r, s) < 200);
     s = {}; s.innerDeadzone = 0.05;
     CHECK(steeringToStick(32768 + 1000, s) == 0);
+    {   // Softer around center: half the slope there, the same full lock, still no step or dead zone.
+        SteeringConfig a, b; a.deadzoneComp = b.deadzoneComp = 0.24; b.centerSoftness = 0.5;
+        const auto past = [](long raw, const SteeringConfig& c) { return steeringToStick(raw, c) / 32767.0 - 0.24; };
+        CHECK(std::fabs(past(32768 + 1500, b) / past(32768 + 1500, a) - 0.5) < 0.01);
+        CHECK(steeringToStick(65535, b) == 32767 && steeringToStick(0, b) == -32767 && steeringToStick(32768, b) == 0);
+        CHECK(steeringToStick(32768 + 140, b) >= 7864);     // still past the game's dead zone at once
+        for (long r = 32768; r < 65535; r += 7) CHECK(steeringToStick(r + 7, b) >= steeringToStick(r, b));
+        for (double y : {0.0, 0.1, 0.5, 0.9, 1.0}) CHECK(std::fabs(softCenter(softCenterInverse(y, 0.6), 0.6) - y) < 1e-6);
+        CHECK(std::fabs(wheelForSteer(softCenter(0.5, 0.6) * 40.0, 40.0, 1.0, 0.0, 0.6) - 0.5) < 1e-6);
+        CHECK(wheelForSteer(0.0, 40.0, 1.0, 0.0, 0.6) == 0.0);
+    }
 
     long rest = -1, full = -1;
     CHECK(resolveAutoCalibration(0, rest, full) && rest == 0 && full == 65535);

@@ -1066,6 +1066,7 @@ void loadConfig(Config& c = g_cfg) {
     c.steering.gain = std::clamp(iniDouble(L"Steering", L"Gain", 1.0), 0.1, 10.0);
     c.steering.innerDeadzone = std::clamp(iniDouble(L"Steering", L"InnerDeadzone", 0.0) / 100.0, 0.0, 0.5);
     c.steering.deadzoneComp = std::clamp(iniDouble(L"Steering", L"GameDeadzoneCompensation", 0.0) / 100.0, 0.0, 0.5);
+    c.steering.centerSoftness = std::clamp(iniDouble(L"Steering", L"CenterSoftness", 0.0) / 100.0, 0.0, 0.8);
     c.steering.invert = iniBool(L"Steering", L"Invert", false);
     c.steering.speedBoost = std::clamp(iniDouble(L"Steering", L"SpeedBoost", 150.0) / 100.0, 0.0, 3.0);
     c.steering.boostFullKmh = std::clamp(iniDouble(L"Steering", L"BoostFullSpeedKmh", 80.0), 20.0, 250.0);
@@ -1493,7 +1494,7 @@ double updateCentering(long steeringRaw, uint64_t now, bool refresh, double fade
     if (cs > 0.0) {
         const wb::SteeringConfig& sc = g_live.steering;
         const double gain = wb::steeringGainAtSpeed(sc, g_speedMs.load(std::memory_order_relaxed) * 3.6);
-        const double frac = wb::wheelForSteer(g_csTarget.load(std::memory_order_relaxed), f.frontLock, gain, sc.innerDeadzone);
+        const double frac = wb::wheelForSteer(g_csTarget.load(std::memory_order_relaxed), f.frontLock, gain, sc.innerDeadzone, sc.centerSoftness);
         targetRaw = frac * 32767.0 * (sc.invert ? -1.0 : 1.0) * std::clamp(cs, 0.0, 1.0);
     }
     double dir = wb::centeringForce(static_cast<long>(std::lround(steeringRaw - targetRaw)), g_live.wheelRotation, f.fullForceAngle);
@@ -3083,7 +3084,7 @@ void runWheel() {
                 const double assist=wb::drift::steeringAssist(int(g_live.gear.driftMode),g_live.gear.csAssist/100.,g_slideRisk.load());
                 if (assist > 0.0 && csAmount > 0.0) {
                     const double frac = wb::wheelForSteer(g_csTarget.load(std::memory_order_relaxed), g_live.ffb.frontLock,
-                                                          steer.gain, steer.innerDeadzone);
+                                                          steer.gain, steer.innerDeadzone, steer.centerSoftness);
                     const long targetRaw = static_cast<long>(std::lround(wb::kAxisCenter + frac * 32767.0 * (steer.invert ? -1.0 : 1.0)));
                     stickOut = wb::counterSteerAssist(stickOut, wb::steeringToStick(targetRaw, steer), csAmount, assist);
                 }
@@ -5306,6 +5307,7 @@ const struct { const char* label; const char* help; } kHelp[] = {
     {"Small-turn boost", "Skips the game's stick dead zone so small wheel turns already steer. Lower if the car darts around center."},
     {"High-speed steering boost", "Quicker steering at speed, where the game cuts steering. 0 = same at every speed; 100% = twice as quick, 200% = three times, at full boost."},
     {"Boost complete at", "Speed where the high-speed boost is complete. It builds smoothly from a standstill."},
+    {"Softer around center", "Less steering per degree around center, without a dead zone; full lock stays where it is. 0 = the same everywhere."},
     {"Center dead zone", "Wheel movement around center that is ignored."},
     {"Wheel rotation (Pit House)", "Must match the rotation set in your wheel's software (Pit House, G HUB)."},
     {"Invert steering", "Swap left and right."},
@@ -5415,6 +5417,7 @@ void buildMenu() {
         num("Small-turn boost", L"Steering", L"GameDeadzoneCompensation", &c.steering.deadzoneComp, 100, 0, 40, 1, "%", 0),
         num("High-speed steering boost", L"Steering", L"SpeedBoost", &c.steering.speedBoost, 100, 0, 300, 10, "%", 0),
         num("Boost complete at", L"Steering", L"BoostFullSpeedKmh", &c.steering.boostFullKmh, 1, 20, 250, 10, " km/h", 0),
+        num("Softer around center", L"Steering", L"CenterSoftness", &c.steering.centerSoftness, 100, 0, 80, 5, "%", 0),
         num("Center dead zone", L"Steering", L"InnerDeadzone", &c.steering.innerDeadzone, 100, 0, 10, 0.5, "%", 1),
         sub("Your wheel"),
         num("Wheel rotation (Pit House)", L"Steering", L"WheelRotation", &c.wheelRotation, 1, 180, 1800, 10, " deg", 0),
@@ -6808,7 +6811,7 @@ bool basicItem(int page, const Item& it) {
     const char* p = page >= 0 ? g_items[page].label : "";
     for (const char* k : kPages) if (std::strcmp(p, k) == 0) return true;
     static const char* const kBasic[] = {
-        "Wheel rotation (Pit House)", "Steering speed (gain)", "Invert steering", "Center dead zone", "Small-turn boost",
+        "Wheel rotation (Pit House)", "Steering speed (gain)", "Invert steering", "Softer around center", "Center dead zone", "Small-turn boost",
         "Controller pauses the wheel", "Only controller buttons",
         "Force feedback on", "Overall strength", "Centering", "Damper (anti-bounce)", "Road texture", "Tyre force feedback",
         "Tyre load detail", "Invert force direction", "Preset",
