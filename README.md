@@ -2,6 +2,14 @@
 
 # Wheel Bridge · Racing wheels for GTA VI
 
+> [!NOTE]
+> **This is an unofficial Linux port for PengVIn**, by [@trevorkinzer](https://github.com/trevorkinzer), based on [Wheel Bridge](https://github.com/maruyamajin/wheel-bridge) 0.9.0-beta by maruyamajin.
+> Steering, force feedback, H-shifter and handbrake, tried in the game on a **Thrustmaster T300RS GT**, a **TH8A** and an **ODDOR HANDBRAKE**.
+>
+> **[Install and hardware on Linux](docs/LINUX.md)** · Please report problems with the port here, not to the original author.
+>
+> Everything below is the original README. Its downloads and install steps are for Windows.
+
 **Drive with a wheel, pedals and shifter.** Feel a kerb under the left front wheel, gravel at the roadside and rain on the road. Catch the rear as it slides and pick up your controller when you get out.
 
 <p align="center">

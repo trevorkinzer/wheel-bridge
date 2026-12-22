@@ -13,6 +13,13 @@ Wheel Bridge is licensed under the GNU General Public License, version 3 or late
 - **Fredoka** font (The Fredoka Project Authors, SIL Open Font License 1.1, `tools/fonts/Fredoka-OFL.txt`): used for the speedometer skins' text and numbers. The skins contain images rendered from it; the font file is in `tools/fonts`.
 - **Montserrat** font (The Montserrat Project Authors, SIL Open Font License 1.1, `tools/fonts/Montserrat-OFL.txt`): used for the Racing menu theme. The menu contains images rendered from it; the font file is in `tools/fonts`.
 
+## Linux port
+
+This is a modified version of Wheel Bridge. From 22 December 2026, the Linux port for PengVIn (`src/platform/linux`, `cmake`, `packaging/linux`, `tests/linux`, `tools/linux-probe`, `docs/LINUX.md`) and the `CenterSoftness` setting were added by trevorkinzer, under the same license.
+
+- **PengVIn** (GPL-3.0-or-later): the runtime the port is a mod for. It is built against PengVIn's `pengvin_mod.h`, which is not included here.
+- **hid-tmff2** by Kimplul ([github.com/Kimplul/hid-tmff2](https://github.com/Kimplul/hid-tmff2)): its source explained how the T300RS handles force effects on Linux. No code is included.
+
 ## Trademarks
 
 GTA, Grand Theft Auto and Rockstar Games are trademarks of Take-Two Interactive Software. MOZA, Logitech, Thrustmaster, Fanatec and the product names mentioned are trademarks of their owners. This project is not affiliated with or endorsed by any of them.
