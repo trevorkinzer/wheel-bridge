@@ -8,7 +8,7 @@ Thanks for helping! The most useful things right now:
 
 ## Building
 
-Windows with CMake (MSVC or MinGW), or MinGW from Linux; see [Building](README.md#building). The unit tests need no Windows:
+See [Install](README.md#install) to build the mod, and [How it is built](docs/LINUX.md#how-it-is-built) for the Linux tests. The original unit tests also run on their own:
 
 ```sh
 g++ -std=c++17 -O2 -Isrc tests/test_mapping.cpp -o test_mapping && ./test_mapping

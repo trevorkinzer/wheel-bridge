@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Wheel Bridge is tested on a MOZA R5. Reports from other wheels (Logitech, Thrustmaster, Fanatec, ...) are what gets them marked as supported. Short answers are fine.
+        This port is tested on a Thrustmaster T300RS GT, a TH8A and an ODDOR HANDBRAKE. Reports are what gets other devices on the list. Short answers are fine.
   - type: input
     id: wheel
     attributes:
@@ -17,7 +17,7 @@ body:
     id: version
     attributes:
       label: Wheel Bridge version
-      placeholder: 0.5.0-beta
+      placeholder: 0.9.0-beta
     validations:
       required: true
   - type: checkboxes
@@ -32,7 +32,7 @@ body:
         - label: Force feedback (the wheel pushes back)
         - label: Force feedback goes the right way (not reversed)
         - label: Shifter
-        - label: Rev lights (LEDs)
+        - label: Handbrake
   - type: textarea
     id: notes
     attributes:
@@ -42,4 +42,4 @@ body:
     id: log
     attributes:
       label: Log file
-      description: Drag in MozaWheelBridge.log / WheelBridge.log from the mods folder. The first lines list your devices.
+      description: Drag in WheelBridge.log from the mod's folder. The first lines list your devices.
