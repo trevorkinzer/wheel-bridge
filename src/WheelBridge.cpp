@@ -2145,6 +2145,30 @@ bool openPedals(const std::vector<Candidate>& all, const GUID& wheel, HWND windo
 // from its own axes; the others may have pedals wired to the base.
 bool pedalsWanted() { return g_wheel && !g_pedals && g_setup.usbPedals; }
 
+// What a Simucube starts with, where the setting is still the factory one of
+// config/WheelBridge.ini: at 20 % strength those barely bring the rim back to
+// center. Set by a Simucube 2 Pro owner, driving.
+struct FirstSetting { const wchar_t *section, *key; double FfbConfig::*value; double factory, first; };
+constexpr FirstSetting kSimucubeFirst[] = {
+    {L"ForceFeedback", L"Centering", &FfbConfig::centering, 80, 95},
+    {L"ForceFeedback", L"RollingReturn", &FfbConfig::caster, 55, 95},
+    {L"ForceFeedback", L"FullForceAngle", &FfbConfig::fullForceAngle, 90, 40},
+    {L"ForceFeedback", L"FullCenteringSpeedKmh", &FfbConfig::fullSpeedKmh, 60, 75},
+    {L"ForceFeedback", L"Stiffness", &FfbConfig::stiffness, 55, 30},
+    {L"ForceFeedback", L"Damper", &FfbConfig::damper, 60, 50},
+    {L"ForceFeedback", L"GripLoss", &FfbConfig::gripLoss, 70, 90},
+    {L"ForceFeedback", L"CounterSteer", &FfbConfig::selfSteer, 35, 70},
+    {L"ForceFeedback", L"Rumble", &FfbConfig::rumble, 70, 20},
+    {L"ForceFeedback", L"RoadTexture", &FfbConfig::roadTexture, 45, 60},
+    {L"Simulation", L"KerbKicks", &FfbConfig::kerbKicks, 50, 25},
+    {L"Simulation", L"FrontThump", &FfbConfig::frontThump, 50, 30},
+    {L"Simulation", L"RearVibration", &FfbConfig::rearVibration, 40, 20},
+    {L"Simulation", L"ExtensionLight", &FfbConfig::extensionLight, 50, 35},
+    {L"Simulation", L"SuspensionTexture", &FfbConfig::suspTexture, 40, 20},
+    {L"Simulation", L"SurfaceFeel", &FfbConfig::surfaceFeel, 50, 30},
+    {L"Simulation", L"WetRoads", &FfbConfig::wetRoads, 50, 30},
+};
+
 // A direct-drive base can hurt at full force: the first time, begin low. It
 // counts as done only once the base takes our effects (createEffects): with no
 // forces to feel, the strength may have been turned all the way up meanwhile.
@@ -2154,23 +2178,19 @@ void beginGently(const wchar_t* profile) {
     if (iniBool(sec.c_str(), L"StrengthLowered", false)) return;
     g_gentleProfile = profile;
     constexpr double kFirst = 20;
-    wb::FirstCentering was{}, first{};
+    std::vector<const FirstSetting*> changed;
     {
         std::lock_guard<std::mutex> lock(g_cfgLock);
         if (g_cfg.ffb.strength > kFirst) g_cfg.ffb.strength = kFirst;
         g_live.ffb.strength = std::min(g_live.ffb.strength, kFirst);
-        was = {g_cfg.ffb.caster, g_cfg.ffb.fullForceAngle};
-        first = wb::firstCentering(profile, was);
-        g_cfg.ffb.caster = first.rollingReturn;
-        g_cfg.ffb.fullForceAngle = first.fullForceAngle;
+        if (!std::wcscmp(profile, L"Simucube"))
+            for (const FirstSetting& s : kSimucubeFirst)
+                if (g_cfg.ffb.*s.value == s.factory) { g_cfg.ffb.*s.value = s.first; changed.push_back(&s); }
     }
     const std::wstring ini = iniFile();
     iniWrite(L"ForceFeedback", L"Strength", std::to_wstring(std::lround(g_live.ffb.strength)).c_str(), ini.c_str());
-    if (first.rollingReturn != was.rollingReturn || first.fullForceAngle != was.fullForceAngle) {
-        iniWrite(L"ForceFeedback", L"RollingReturn", std::to_wstring(std::lround(first.rollingReturn)).c_str(), ini.c_str());
-        iniWrite(L"ForceFeedback", L"FullForceAngle", std::to_wstring(std::lround(first.fullForceAngle)).c_str(), ini.c_str());
-        log(fmt(L"%ls: return when rolling starts at %.0f%%, full force at %.0f degrees.", profile, first.rollingReturn, first.fullForceAngle));
-    }
+    for (const FirstSetting* s : changed) iniWrite(s->section, s->key, std::to_wstring(std::lround(s->first)).c_str(), ini.c_str());
+    if (!changed.empty()) log(fmt(L"%ls: %u force feedback settings start with values tried on such a base.", profile, static_cast<unsigned>(changed.size())));
     log(fmt(L"%ls: a strong base, so the overall strength starts at %.0f%%. Raise it in the menu.", profile, g_live.ffb.strength));
 }
 

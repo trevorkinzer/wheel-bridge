@@ -79,7 +79,24 @@ One person has driven a Simucube 2 Pro with VNM pedals and shifter and a Simagic
 3. **Keep your hands clear of the wheel's spokes for the first start.** The mod lowers its overall strength to 20 % the first time it sees a Simucube, Asetek, Cammus, VRS, Simagic, PXN (not the V10), AccuForce, FFBeast, OpenFFBoard, MMOS or Logitech G Pro. Raise it in small steps. It does not do this for MOZA, Fanatec and Turtle Beach: lower **Overall strength** yourself. If the base gave no force feedback, the mod starts at 20 % again the next time: do not raise the strength to look for it.
 4. Park and open the menu: **Calibrate pedals** first (until then a pedal may do nothing or the wrong thing), then **Shifter** to assign the gears, then the buttons.
 
-A Simucube also starts with **Return when rolling** 100 and **Full force at angle** 60, so that it comes back to center after small turns. The person who drove it liked these with **Overall strength** 30, **Small-turn boost** 0 and the left stick dead zone at 0. Set **Small-turn boost** to 0 only together with that dead zone: otherwise small turns do nothing.
+A Simucube also starts with force feedback settings of its own, set by a Simucube 2 Pro owner while driving; those you changed yourself are kept:
+
+| Menu | Start |
+|---|---|
+| Overall strength | 20 |
+| Centering, Return when rolling | 95 |
+| Full force at angle | 40 |
+| Full centering at | 75 |
+| Spring stiffness | 30 |
+| Damper (anti-bounce) | 50 |
+| Lighter when sliding | 90 |
+| Counter-steer pull | 70 |
+| Road texture, Game rumble | 60, 20 |
+| Kerb kicks, Front thump, Rear vibration | 25, 30, 20 |
+| Light over crests, Suspension texture | 35, 20 |
+| Surface feel, Wet roads | 30, 30 |
+
+That owner also has the left stick dead zone and **Small-turn boost** at 0. The mod does not set these two: set **Small-turn boost** to 0 only together with that dead zone, otherwise small turns do nothing.
 
 With these bases USB pedals are used by themselves once they are found. Until then a Simucube gives the car no throttle or brake, and the others use the pedals wired to the base. To always use those, set `PedalsOnBase=1` in the base's section, such as `[Profile.Simucube]`.
 

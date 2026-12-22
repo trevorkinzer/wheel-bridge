@@ -90,14 +90,6 @@ inline const WheelId* simWheel(unsigned vid, unsigned pid) {
     for (const WheelId& w : kSimWheels) if (w.vid == vid && w.pid == pid) return &w;
     return nullptr;
 }
-// Centering a base starts with, where the settings are still the factory ones:
-// at 20 % strength those barely move the rim near center. Driven on a Simucube 2 Pro.
-struct FirstCentering { double rollingReturn, fullForceAngle; };
-constexpr FirstCentering kFactoryCentering{55, 90};   // config/WheelBridge.ini
-inline FirstCentering firstCentering(std::wstring_view profile, FirstCentering now) {
-    const bool factory = now.rollingReturn == kFactoryCentering.rollingReturn && now.fullForceAngle == kFactoryCentering.fullForceAngle;
-    return factory && profile == L"Simucube" ? FirstCentering{100, 60} : now;
-}
 inline bool simWheelProfile(std::wstring_view profile) {
     for (const WheelId& w : kSimWheels) if (profile == w.profile) return true;
     return false;

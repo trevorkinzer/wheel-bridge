@@ -145,6 +145,9 @@ static int axis(int fd, int code) { input_absinfo a{}; return ioctl(fd, EVIOCGAB
 struct Rig {
     Wheel base;
     Gadget pedals, shifter, brake, rim;
+    static constexpr const char* kFirst[] = {"Centering=95", "RollingReturn=95", "FullForceAngle=40", "FullCenteringSpeedKmh=75", "Stiffness=30",
+        "Damper=50", "GripLoss=90", "CounterSteer=70", "Rumble=20", "KerbKicks=25", "FrontThump=30", "RearVibration=20", "ExtensionLight=35",
+        "SuspensionTexture=20", "SurfaceFeel=30", "WetRoads=30", "RoadTexture=33"};   // the last: the driver's own, set in main
     bool open() {
         base.simucube = true;
         utsname u{};
@@ -173,7 +176,8 @@ struct Rig {
         std::ostringstream ini;
         ini << std::ifstream(m.dir + "/WheelBridge.ini").rdbuf();
         CHECK(ini.str().find("\nStrength=20") != std::string::npos && ini.str().find("StrengthLowered=1") != std::string::npos);
-        CHECK(ini.str().find("\nRollingReturn=100") != std::string::npos && ini.str().find("\nFullForceAngle=60") != std::string::npos);
+        for (const char* s : kFirst)
+            if (ini.str().find("\n" + std::string(s) + "\n") == std::string::npos) { std::printf("not in the INI: %s\n", s); ++failures; }
 
         const int pad = openPad();
         CHECK(pad >= 0);
@@ -294,6 +298,7 @@ int main(int argc, char** argv) {
             if (l[0] == '[') simucube = l.rfind("[Profile.Simucube]", 0) == 0;
             if (rig && simucube && l.rfind("ThrottleAxis=", 0) == 0) l = "ThrottleAxis=X";   // as Calibrate pedals leaves them
             if (rig && simucube && l.rfind("BrakeAxis=", 0) == 0) l = "BrakeAxis=Y";
+            if (rig && l.rfind("RoadTexture=", 0) == 0) l = "RoadTexture=33";
             out << l << '\n';
         }
         // The stick on wheel buttons: 1st-3rd on 0-2, reverse on 7; manual/automatic on 12.

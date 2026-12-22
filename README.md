@@ -15,9 +15,9 @@ These are the only devices driven so far, all in the game:
 | **Thrustmaster T300RS GT** | Steering, throttle, brake, clutch, force feedback |
 | **Thrustmaster TH8A** | Gears, neutral and reverse (5th to 7th not driven yet) |
 | **ODDOR HANDBRAKE** | Analog handbrake |
-| **Simucube 2 Pro** | Steering, force feedback (driven by [sartic](#thanks)) |
-| **VNM Pedal V2** and **VNM Shifter V2** | Throttle and brake; shifting up and down (sartic) |
-| **Simagic TB-1** | Handbrake (sartic) |
+| **Simucube 2 Pro** | Steering, force feedback (driven by [Sartic](#thanks)) |
+| **VNM Pedal V2** and **VNM Shifter V2** | Throttle and brake; shifting up and down (Sartic) |
+| **Simagic TB-1** | Handbrake (Sartic) |
 
 **Prepared, not driven yet:**
 
@@ -109,7 +109,7 @@ Something wrong? See [troubleshooting](docs/LINUX.md#troubleshooting).
 
 ## Thanks
 
-- **sartic** tested the mod on their own gear (Simucube 2 Pro, VNM pedals and shifter, Simagic handbrake), sent logs and settings, and helped define the default settings for Simucube bases.
+- **Sartic** tested the mod on their own gear (Simucube 2 Pro, VNM pedals and shifter, Simagic handbrake), sent logs and settings, and helped define the default settings for Simucube bases.
 - **[JacKeTUs](https://github.com/JacKeTUs)** collects the USB ids of sim racing hardware for Linux. Most of the devices this mod recognizes come from those lists.
 
 ## Credits and license
