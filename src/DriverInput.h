@@ -2,6 +2,7 @@
 
 #include "WheelMapping.h"
 #include <cstddef>
+#include <cstdint>
 
 namespace wb {
 
@@ -71,6 +72,30 @@ struct ClutchRelease {
             return false;
         armed = false;
         return clutchDumpStalls(static_cast<double>(now - disconnectedAt), speed, throttle);
+    }
+};
+
+// A wheel's D-pad (DirectInput hat: hundredths of a degree, 0 = up, clockwise,
+// low word 0xFFFF = centered) as bits: 1 up, 2 down, 4 left, 8 right.
+inline uint32_t hatDirections(uint32_t hat) {
+    if ((hat & 0xFFFF) == 0xFFFF) return 0;
+    return (hat >= 31500 || hat <= 4500 ? 1u : 0u) | (hat >= 13500 && hat <= 22500 ? 2u : 0u) |
+           (hat >= 22500 && hat <= 31500 ? 4u : 0u) | (hat >= 4500 && hat <= 13500 ? 8u : 0u);
+}
+
+// Buttons for the radio while it is held open. One pressed then is the
+// radio's until it is released, so letting the radio go first does not shift a
+// gear; one already down when the radio opens keeps its usual job.
+struct RadioKeys {
+    static constexpr int kCount = 3;   // next station, previous station, on / off
+    bool was[kCount]{}, taken[kCount]{}, send[kCount]{};
+    void step(bool open, const bool (&down)[kCount]) {
+        for (int i = 0; i < kCount; ++i) {
+            if (!down[i]) taken[i] = false;
+            else if (!was[i]) taken[i] = open;
+            was[i] = down[i];
+            send[i] = taken[i] && open;
+        }
     }
 };
 

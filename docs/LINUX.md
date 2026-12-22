@@ -38,6 +38,20 @@ Chosen in the game, with the driver's default limits:
 
 The `hid-tmff2` driver scales every force too: by default the total to 61 %, spring and damper to 30 %. Its `gain`, `spring_level` and `damper_level` are in `/sys/bus/hid/drivers/tmff2/*/`. The mod leaves them alone and writes them to its log.
 
+## D-pad and radio
+
+The wheel's D-pad is off until you give it something to do, in the menu under **Button mapping**:
+
+- **Wheel D-pad as D-pad** makes it the controller's D-pad.
+- Or select any item, press Enter and then a D-pad direction. That direction then does only this, also with the switch above on.
+
+In a car the game's radio is on D-pad left: hold it and the radio stays open. To change station with the shift paddles meanwhile:
+
+1. Turn on **Wheel D-pad as D-pad**, or give **D-pad left - radio (hold)** a button.
+2. Set **Radio - next station** and **Radio - previous station** to the paddles, and **Radio - on / off** to any button if you like.
+
+These three may share a button with another job. While the radio is held open they do only the radio's; otherwise the paddles shift as always.
+
 ## Force feedback drivers
 
 From the community's [list of wheels on Linux](https://github.com/JacKeTUs/linux-steering-wheels), which also says how well each one works. Only the T300RS was tried with this mod.

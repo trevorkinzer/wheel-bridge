@@ -103,7 +103,35 @@ static void testG920() {
     }
 }
 
+static void testHat() {
+    const uint32_t bits[8] = {1, 1 | 8, 8, 8 | 2, 2, 2 | 4, 4, 4 | 1};
+    for (uint32_t i = 0; i < 8; ++i) CHECK(wb::hatDirections(i * 4500) == bits[i]);
+    CHECK(wb::hatDirections(0xFFFFFFFFu) == 0 && wb::hatDirections(0xFFFF) == 0);
+}
+
+static void testRadio() {
+    using Keys = bool[wb::RadioKeys::kCount];
+    const Keys none = {false, false, false}, next = {true, false, false}, both = {true, true, false};
+    wb::RadioKeys r;
+    r.step(false, next);                       // the radio is closed: a shift paddle shifts
+    CHECK(!r.taken[0] && !r.send[0]);
+    r.step(true, next);                        // still down when the radio opens: not the radio's
+    CHECK(!r.taken[0] && !r.send[0]);
+    r.step(true, none);
+    r.step(true, next);
+    CHECK(r.taken[0] && r.send[0] && !r.taken[1]);
+    r.step(true, both);
+    CHECK(r.send[0] && r.send[1] && !r.send[2]);
+    r.step(false, both);                       // the radio is let go first: nothing goes out, no gear either
+    CHECK(r.taken[0] && r.taken[1] && !r.send[0] && !r.send[1]);
+    r.step(false, none);
+    r.step(false, next);
+    CHECK(!r.taken[0]);
+}
+
 int main() {
+    testHat();
+    testRadio();
     testShifter();
     testClutch();
     testG920();

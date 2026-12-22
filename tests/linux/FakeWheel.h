@@ -39,6 +39,12 @@ struct Wheel {
             s.absinfo.maximum = a == ABS_X || simucube ? 65535 : 1023;
             ioctl(fd, UI_SET_ABSBIT, a); ioctl(fd, UI_ABS_SETUP, &s);
         }
+        for (int a : {ABS_HAT0X, ABS_HAT0Y}) {
+            uinput_abs_setup s{};
+            s.code = static_cast<uint16_t>(a);
+            s.absinfo.minimum = -1; s.absinfo.maximum = 1;
+            ioctl(fd, UI_SET_ABSBIT, a); ioctl(fd, UI_ABS_SETUP, &s);
+        }
         uinput_setup s{};
         s.id = {BUS_VIRTUAL, 0x044F, 0xFFF0, 1};
         if (simucube) s.id = {BUS_VIRTUAL, 0x16D0, 0x0D60, 1};

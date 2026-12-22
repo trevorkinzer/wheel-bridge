@@ -341,6 +341,7 @@ struct Config {
     wb::cam::Bindings cameraKeys;
     int buttonSource[kPadButtonCount];
     int carButton[kCarFnCount];  // wheel button per car function, -1 = none
+    int radioKey[wb::RadioKeys::kCount] = {-1, -1, -1};   // next, previous, on / off, while the radio is held open
     bool swapIndicators = false; // left and right indicator swapped
     bool engineKeyOnly = true;   // the engine starts and stops only with the Engine button (when one is set)
     // A separate shifter / handbrake (e.g. Turtle Beach VelocityOne Multi-Shift).
@@ -437,7 +438,9 @@ struct Live {
     wb::cam::Bindings cameraKeys;
     int buttonSource[kPadButtonCount];
     int carButton[kCarFnCount];
+    int radioKey[wb::RadioKeys::kCount];
     bool povDpad = false;
+    uint32_t hatTaken = 0;       // D-pad directions with a job of their own
     int shifterGear[8];
     int shifterHbAxis = 0;
     int shifterHbDevice = 0;
@@ -733,10 +736,17 @@ std::atomic<uint64_t> g_buttonsDown{0};   // wheel buttons 0..63
 // Extra devices next to the wheel: shifters and handbrakes, up to three.
 // Device k's buttons are numbered 64 + 64*k .. (the first keeps 64..127, as before).
 constexpr int kExtraMax = 3;
-constexpr int kButtonLimit = 64 + 64 * kExtraMax;
+// The wheel's own D-pad counts as one more device: 256 up, 257 down, 258 left, 259 right.
+constexpr int kHatBank = kExtraMax, kButtonBanks = kExtraMax + 1;
+constexpr int kHatFirst = 64 + 64 * kHatBank;
+constexpr int kButtonLimit = kHatFirst + 4;
 inline int extraSlot(int button) { return button >= 64 && button < kButtonLimit ? (button - 64) / 64 : -1; }
-std::atomic<uint64_t> g_extraDown[kExtraMax]{};   // each extra device's buttons 0..63
-std::atomic<uint64_t> g_ignoreExtra[kExtraMax]{}; // their buttons ignored until released (just assigned)
+inline const char* hatName(int button) {   // nullptr: not the D-pad
+    static const char* const names[] = {"D-pad up", "D-pad down", "D-pad left", "D-pad right"};
+    return button >= kHatFirst && button < kButtonLimit ? names[button - kHatFirst] : nullptr;
+}
+std::atomic<uint64_t> g_extraDown[kButtonBanks]{};   // each extra device's buttons 0..63
+std::atomic<uint64_t> g_ignoreExtra[kButtonBanks]{}; // their buttons ignored until released (just assigned)
 std::atomic<int> g_hGear{-2};             // H-pattern: -2 not in use, -1 neutral, 0 reverse, 1..7 gear
 std::atomic<bool> g_clutchToShift{false}; // H-pattern needs the clutch (copied from the settings)
 std::atomic<uint64_t> g_grindAt{0};       // a gear was forced in without the clutch
@@ -2024,6 +2034,8 @@ void releaseDevices() {
     g_wheelConnected.store(false);
     g_engineHeld.store(0);
     g_buttonsDown.store(0);
+    g_extraDown[kHatBank].store(0);
+    g_ignoreExtra[kHatBank].store(0);
     g_carFnHeld.store(0);
     g_clutchIn.store(false);
     g_clutchPct.store(0.0f);
@@ -2715,9 +2727,10 @@ void runWheel() {
     ensureLedThread();
     bool sdlUnusable = false, firstOpen = true, wasDriving = false;
     uint64_t lastSdlTry = 0, lastOpenAttempt = 0, failingSince = 0, lastRawLog = 0, lastFfb = 0, pinnedSince = 0;
-    uint64_t drivingSince = 0, lastButtons = 0, lastShifter[kExtraMax]{};
+    uint64_t drivingSince = 0, lastButtons = 0, lastShifter[kButtonBanks]{};
     wb::EngineKey engineKey;
     wb::cam::CameraKeys camera;
+    wb::RadioKeys radio;
     unsigned cameraSession=g_inputSession;
     wb::HPattern hPattern;
     wb::G920Schedule g920;
@@ -2744,8 +2757,16 @@ void runWheel() {
             g_live.shifterHbAt = g_cfg.shifterHbAt;
             g_clutchToShift.store(g_cfg.shifterClutch && g_setup.clutchEnabled);
             std::copy(std::begin(g_cfg.carButton), std::end(g_cfg.carButton), std::begin(g_live.carButton));
+            std::copy(std::begin(g_cfg.radioKey), std::end(g_cfg.radioKey), std::begin(g_live.radioKey));
             g_live.povDpad = g_cfg.povDpad;
             g_live.cameraKeys=g_cfg.cameraKeys;
+            g_live.hatTaken = 0;
+            for (int d = 0; d < 4; ++d) {
+                const int b = kHatFirst + d;
+                const auto has = [b](const auto& list) { return std::find(std::begin(list), std::end(list), b) != std::end(list); };
+                if (has(g_live.buttonSource) || has(g_live.carButton) || has(g_live.shifterGear) || g_live.cameraKeys.owns(b) ||
+                    b == g_live.gear.upButton || b == g_live.gear.downButton || b == g_live.gear.toggleButton) g_live.hatTaken |= 1u << d;
+            }
             g_live.cameraCycle={g_cfg.cam.enabled,int(std::lround(g_cfg.cam.gameViews)),g_cfg.cam.headTracking};
         }
         if (g_wheel && g_ffbAvailable && g_live.ffb.strength != appliedStrength) {
@@ -2936,7 +2957,7 @@ void runWheel() {
                     uint64_t buttons = 0;
                     for (int bt = 0; bt < 64; ++bt) if (ws.rgbButtons[bt] & 0x80) buttons |= 1ull << bt;
                     uint64_t shifter = 0;
-                    for (int k = 0; k < kExtraMax; ++k) shifter ^= g_extraDown[k].load() * (k + 1);
+                    for (int k = 0; k < kButtonBanks; ++k) shifter ^= g_extraDown[k].load() * (k + 1);
                     if (haveWheel && (buttons != lastButtons || shifter != lastShifter)) wheelUsed = true;
                     lastButtons = buttons; lastShifter = shifter;
                 }
@@ -2952,7 +2973,7 @@ void runWheel() {
                     uint64_t buttons = 0;
                     for (int bt = 0; bt < 64; ++bt) if (ws.rgbButtons[bt] & 0x80) buttons |= 1ull << bt;
                     uint64_t shifter = 0;
-                    for (int k = 0; k < kExtraMax; ++k) shifter ^= g_extraDown[k].load() * (k + 1);
+                    for (int k = 0; k < kButtonBanks; ++k) shifter ^= g_extraDown[k].load() * (k + 1);
                     const bool paused = g_wheelPaused.load();
                     // Not paused, the same test runs against where the wheel was
                     // up to half a second ago: force feedback (centering, road
@@ -3010,8 +3031,8 @@ void runWheel() {
         // Extra devices (shifters, handbrakes): optional. One that stops answering
         // for 2 s (unplugged, USB power saving, a reset) is let go without
         // interrupting another controller's buttons or axes.
-        DIJOYSTATE2 ss[kExtraMax]{};
-        bool haveExtra[kExtraMax]{};
+        DIJOYSTATE2 ss[kButtonBanks]{};
+        bool haveExtra[kButtonBanks]{};
         {
             static uint64_t failSince[kExtraMax]{};
             bool lost = false;
@@ -3066,6 +3087,29 @@ void runWheel() {
                 }
             }
         }
+        // The wheel's D-pad, as buttons.
+        const uint32_t hat = ok ? wb::hatDirections(ws.rgdwPOV[0]) : 0;
+        haveExtra[kHatBank] = ok;
+        for (int d = 0; d < 4; ++d) ss[kHatBank].rgbButtons[d] = (hat >> d) & 1 ? 0x80 : 0;
+        const uint32_t hatPad = g_live.povDpad ? hat & ~g_live.hatTaken : 0;   // those that act as the gamepad's
+        const auto isDown = [&](int src) {
+            const int slot = extraSlot(src);
+            if (src < 0 || src >= kButtonLimit) return false;
+            return src < 64 ? (ws.rgbButtons[src] & 0x80) != 0
+                            : haveExtra[slot] && (ss[slot].rgbButtons[(src - 64) % 64] & 0x80) != 0;
+        };
+        // The radio: the game keeps it open while D-pad left is held, and then
+        // the radio's buttons do nothing else.
+        {
+            const bool open = ok && driving && !g_menuOpenNow.load() && (isDown(g_live.buttonSource[13]) || (hatPad & 4));
+            bool down[wb::RadioKeys::kCount];
+            for (int i = 0; i < wb::RadioKeys::kCount; ++i) down[i] = isDown(g_live.radioKey[i]);
+            radio.step(open, down);
+        }
+        const auto radioUses = [&](int src) {
+            for (int i = 0; i < wb::RadioKeys::kCount; ++i) if (src >= 0 && src == g_live.radioKey[i] && radio.taken[i]) return true;
+            return false;
+        };
         // Poll even without an SDL virtual pad. Suppress held keys across
         // learning, pause, reconnect and changes of button layout.
         const bool sameDevice=cameraSession==g_inputSession;
@@ -3075,6 +3119,7 @@ void runWheel() {
         const auto cameraOut=camera.step(g_live.cameraCycle,g_live.cameraKeys,
             g_live.buttonSource[4],g_live.buttonSource[6],allowCamera,[&](int src)->int {
                 if (!allowCamera || src<0 || src>=kButtonLimit) return -1;
+                if (radioUses(src)) return 0;
                 if (src<64) return (ws.rgbButtons[src]&0x80)!=0;
                 const int slot=extraSlot(src);
                 if (slot<0 || !haveExtra[slot]) return -1;
@@ -3312,27 +3357,18 @@ void runWheel() {
                 latencyWheel(rt, wb::canTimeThrottle(timedGear, brake, g_playerGbPub.load() != nullptr,
                                                      block || g_wheelPaused.load() || g_creeping.load() ||
                                                      g_cruiseOn.load() || g_launchState.load() != 0), g_driverSession.load());
-                // D-pad from the wheel's POV hat (centidegrees, 0 = up, clockwise).
-                bool pov[4] = {false, false, false, false};  // up, down, left, right
-                if (g_live.povDpad && LOWORD(ws.rgdwPOV[0]) != 0xFFFF) {
-                    const DWORD a = ws.rgdwPOV[0];
-                    pov[0] = a >= 31500 || a <= 4500;
-                    pov[1] = a >= 13500 && a <= 22500;
-                    pov[2] = a >= 22500 && a <= 31500;
-                    pov[3] = a >= 4500 && a <= 13500;
-                }
                 for (int b = 0; b < kPadButtonCount; ++b) {
                     const int src = g_live.buttonSource[b];
-                    const int xs = extraSlot(src);
-                    bool down = src >= 0 && (src < 64 ? (ws.rgbButtons[src] & 0x80) != 0
-                                                       : (xs >= 0 && haveExtra[xs] && (ss[xs].rgbButtons[(src - 64) % 64] & 0x80) != 0));
-                    if (b >= 11) down = down || pov[b - 11];  // dpup, dpdown, dpleft, dpright
+                    bool down = isDown(src) && !radioUses(src);
+                    if (b >= 11) down = down || ((hatPad >> (b - 11)) & 1);  // dpup, dpdown, dpleft, dpright
                     if (b == 0 && (down || shHandbrake)) g_handbrakeAt.store(now);
                     if (b == 0) down = down || handbrake || shHandbrake;   // A: handbrake (also the shifter's)
                     if (b == 7) g_nitroHeld.store(down);      // left stick: horn / nitro
                     if (b == 8) g_camLookBehind.store(down);  // right stick: look behind (the cockpit camera too)
                     if (b == 4) down = cameraOut.back;
                     if (b == 6) down = cameraOut.start;
+                    // The radio's own buttons, on the gamepad: RB, LB and A.
+                    if ((b == 10 && radio.send[0]) || (b == 9 && radio.send[1]) || (b == 0 && radio.send[2])) down = true;
                     g_sdl.setButton(g_pad, b, down);
                 }
                 g_padNeutral = false;
@@ -3356,8 +3392,8 @@ void runWheel() {
                 g_lastButtonAt.store(now);
             }
             // Shifter and handbrake buttons: numbers 64 and up (64 per device).
-            uint64_t shBits[kExtraMax]{}, shPressed[kExtraMax]{};
-            for (int k = 0; k < kExtraMax; ++k) {
+            uint64_t shBits[kButtonBanks]{}, shPressed[kButtonBanks]{};
+            for (int k = 0; k < kButtonBanks; ++k) {
                 if (haveExtra[k]) for (int b = 0; b < 64; ++b) if (ss[k].rgbButtons[b] & 0x80) shBits[k] |= (1ull << b);
                 const uint64_t shIgnore = g_ignoreExtra[k].load() & shBits[k];
                 g_ignoreExtra[k].store(shIgnore);
@@ -3371,8 +3407,8 @@ void runWheel() {
                     g_lastButtonAt.store(now);
                 }
             }
-            auto hit = [pressed, &shPressed](int button) {
-                if (button < 0) return false;
+            auto hit = [pressed, &shPressed, &radioUses](int button) {
+                if (button < 0 || radioUses(button)) return false;
                 if (button < 64) return ((pressed >> button) & 1) != 0;
                 const int xs = extraSlot(button);
                 return xs >= 0 && ((shPressed[xs] >> ((button - 64) % 64)) & 1) != 0;
@@ -3416,7 +3452,7 @@ void runWheel() {
             const bool available = key >= 0 && (key < 64 || (slot >= 0 && haveExtra[slot]));
             const uint64_t session = available && live && !calibrating && !g_menuOpenNow.load()
                 ? g_driverSession.load() : 0;
-            const bool down = available && ((key < 64 ? bits : shBits[slot]) >> (key % 64) & 1);
+            const bool down = available && !radioUses(key) && ((key < 64 ? bits : shBits[slot]) >> (key % 64) & 1);
             const bool enginePress = engineKey.sample(session, key, down, hit(key));
             g_engineHeld.store(down ? session : 0);
             if (enginePress) {
@@ -3439,7 +3475,7 @@ void runWheel() {
                 uint32_t held = 0;
                 for (int f = 0; f < kCarFnCount; ++f) {
                     const int b = g_live.carButton[f];
-                    if (driving && b >= 0 && b < 64 && ((bits >> b) & 1)) held |= 1u << f;
+                    if (driving && isDown(b) && !radioUses(b)) held |= 1u << f;
                 }
                 g_carFnHeld.store(held);
             }
@@ -5229,7 +5265,7 @@ int g_menuSel = 0;
 int g_category = -1;             // -1: the category list; else the open category's header item
 int g_learning = -1;             // menu item waiting for a wheel button
 uint64_t g_learnBaseline = 0;    // buttons already down when learning began
-uint64_t g_learnShBaseline[kExtraMax]{};  // shifter / handbrake buttons already down when learning began
+uint64_t g_learnShBaseline[kButtonBanks]{};  // shifter / handbrake buttons already down when learning began
 
 const struct { const char* label; const char* help; } kHelp[] = {
     {"Steering", "How the wheel turns into steering."},
@@ -5422,7 +5458,11 @@ const struct { const char* label; const char* help; } kHelp[] = {
     {"Shift up", "Wheel button for the next gear up."},
     {"Shift down", "Wheel button for the next gear down (1 - N - R)."},
     {"Manual / auto gearbox", "Wheel button that switches manual and automatic."},
-    {"Wheel D-pad as D-pad", "The wheel's own D-pad acts as the controller D-pad."},
+    {"Wheel D-pad as D-pad", "The wheel's own D-pad acts as the controller D-pad. A direction you give another job does only that."},
+    {"D-pad left - radio (hold)", "Hold: the radio stays open. One press is the left indicator, two quick ones turn the radio on or off."},
+    {"Radio - next station", "Works while you hold D-pad left. It may be a button with another job, such as a shift paddle."},
+    {"Radio - previous station", "Works while you hold D-pad left. It may be a button with another job, such as a shift paddle."},
+    {"Radio - on / off", "Works while you hold D-pad left. It may be a button with another job."},
     {"Button profile (per wheel)", "Up to 3 button layouts per wheel brand. The current one is saved before switching."},
     {"Save", "Settings save by themselves a moment after each change; this saves right away."},
     {"Undo changes (since menu opened)", "Put everything back as it was when you opened the menu."},
@@ -5690,8 +5730,12 @@ void buildMenu() {
         btn("Start / Menu - pause", L"start", &c.buttonSource[6], L"Buttons"),
         btn("D-pad up - phone", L"dpup", &c.buttonSource[11], L"Buttons"),
         btn("D-pad down - radar", L"dpdown", &c.buttonSource[12], L"Buttons"),
-        btn("D-pad left - vehicle menu", L"dpleft", &c.buttonSource[13], L"Buttons"),
+        btn("D-pad left - radio (hold)", L"dpleft", &c.buttonSource[13], L"Buttons"),
         btn("D-pad right - switch character", L"dpright", &c.buttonSource[14], L"Buttons"),
+        sub("Radio, while it is held open"),
+        btn("Radio - next station", L"RadioNext", &c.radioKey[0], L"Buttons"),
+        btn("Radio - previous station", L"RadioPrevious", &c.radioKey[1], L"Buttons"),
+        btn("Radio - on / off", L"RadioPower", &c.radioKey[2], L"Buttons"),
         sub("Layout"),
         tog("Wheel D-pad as D-pad", L"Buttons", L"WheelDpad", &c.povDpad),
         num("Button profile (per wheel)", L"Buttons", L"ActiveProfile", &g_buttonSlot, 1, 1, 3, 1, "", 0),
@@ -5874,6 +5918,7 @@ std::string itemValue(const Item& it, bool learning) {
     if (it.kind == ItemKind::Info) {
         const int b = g_lastButton.load();
         if (b < 0 || GetTickCount64() - g_lastButtonAt.load() > 4000) return "Press any wheel button...";
+        if (hatName(b)) return std::string(hatName(b)) + ": " + buttonRole(b);
         std::snprintf(buf, sizeof(buf), "Button %d: %s", b, buttonRole(b).c_str());
         return buf;
     }
@@ -5927,6 +5972,7 @@ std::string itemValue(const Item& it, bool learning) {
         if (learning) return "Press a button...";
         if (*it.button < 0) return "Not set";
         const int xs = extraSlot(*it.button);
+        if (hatName(*it.button)) return hatName(*it.button);
         if (xs == 0) std::snprintf(buf, sizeof(buf), "Shifter %d", *it.button - 64);
         else if (xs > 0) std::snprintf(buf, sizeof(buf), "%s%d %d", g_extraHandbrake[xs] ? "Handbrake" : "Device", xs + 1, (*it.button - 64) % 64);
         else std::snprintf(buf, sizeof(buf), "Button %d", *it.button);
@@ -6759,7 +6805,7 @@ void changeItem(int dir) {
     if (it.kind == ItemKind::Button && dir > 0) {
         g_learning = g_menuSel;
         g_learnBaseline = g_buttonsDown.load();
-        for (int k = 0; k < kExtraMax; ++k) g_learnShBaseline[k] = g_extraDown[k].load();
+        for (int k = 0; k < kButtonBanks; ++k) g_learnShBaseline[k] = g_extraDown[k].load();
         return;
     }
     if (it.value == &g_cfg.feelPreset) {
@@ -6811,9 +6857,9 @@ void learnButton() {
     const uint64_t down = g_buttonsDown.load();
     g_learnBaseline &= down;  // released buttons can count again
     const uint64_t fresh = down & ~g_learnBaseline;
-    uint64_t shFresh[kExtraMax]{};
+    uint64_t shFresh[kButtonBanks]{};
     int shDev = -1;
-    for (int k = 0; k < kExtraMax; ++k) {
+    for (int k = 0; k < kButtonBanks; ++k) {
         const uint64_t shDown = g_extraDown[k].load();
         g_learnShBaseline[k] &= shDown;
         shFresh[k] = shDown & ~g_learnShBaseline[k];
@@ -6825,13 +6871,16 @@ void learnButton() {
         while (!((fresh >> b) & 1)) ++b;
     } else {
         while (!((shFresh[shDev] >> b) & 1)) ++b;
-        b += 64 + 64 * shDev;   // a shifter / handbrake button
+        b += 64 + 64 * shDev;   // a shifter / handbrake button, or the D-pad
     }
     {
         std::lock_guard<std::mutex> lock(g_cfgLock);
-        // One job per button: clear it wherever else it was assigned.
+        // One job per button: clear it wherever else it was assigned. The radio's
+        // may be a button with another job, which it leaves while the radio is open.
+        const auto isRadio = [](const int* p) { return p >= std::begin(g_cfg.radioKey) && p < std::end(g_cfg.radioKey); };
         for (Item& other : g_items)
-            if (other.kind == ItemKind::Button && other.button != g_items[g_learning].button && *other.button == b)
+            if (other.kind == ItemKind::Button && other.button != g_items[g_learning].button && *other.button == b &&
+                isRadio(other.button) == isRadio(g_items[g_learning].button))
                 *other.button = -1;
         *g_items[g_learning].button = b;
     }
@@ -6840,7 +6889,9 @@ void learnButton() {
     // Button layouts are saved straight away, so a mapping is never lost to
     // a reload or a menu closed without saving.
     saveButtonLayout(g_loadedButtonSection.empty() ? buttonSection() : g_loadedButtonSection);
-    if (b < 64) {
+    if (hatName(b)) {
+        log(fmt(L"Wheel %hs assigned to %hs (saved as %d).", hatName(b), g_items[g_learning].label, b));
+    } else if (b < 64) {
         log(fmt(L"Wheel button %d assigned to %hs (saved).", b, g_items[g_learning].label));
     } else {
         // Extra devices: which one (slot and name), its own button number,
@@ -7010,6 +7061,7 @@ std::string buttonRole(int b) {
     for (const Item& it : g_items)
         if (it.kind == ItemKind::Button && it.section && std::wcscmp(it.section, L"Buttons") == 0 && *it.button == b)
             return it.label;
+    if (hatName(b) && c.povDpad) return "the controller's D-pad";
     return "not assigned (menu > Button mapping)";
 }
 
@@ -7041,7 +7093,8 @@ void drawWheelStatus() {
     } else if (pressedAt && now - pressedAt < 1500) {
         const int b = g_lastButton.load();
         const int xs = extraSlot(b);
-        line = xs >= 0 ? inputName(g_extraName[xs]) + "   " + (xs == 0 ? std::string("Shifter") : "Device " + std::to_string(xs + 1)) +
+        line = hatName(b) ? inputName(g_wheelName) + "   " + hatName(b) + "  >  " + buttonRole(b)
+             : xs >= 0 ? inputName(g_extraName[xs]) + "   " + (xs == 0 ? std::string("Shifter") : "Device " + std::to_string(xs + 1)) +
                              " button " + std::to_string((b - 64) % 64) + "  >  " + buttonRole(b)
                        : inputName(g_wheelName) + "   Button " + std::to_string(b) + "  >  " + buttonRole(b);
     } else if (g_shAxisAt.load() && now - g_shAxisAt.load() < 1500) {
@@ -7816,7 +7869,7 @@ void drawGuide() {
 std::string menuHelpText() {
     std::string aboutText = g_items[g_menuSel].help ? g_items[g_menuSel].help : "";
     if (aboutText.empty() && g_items[g_menuSel].kind == ItemKind::Button)
-        aboutText = "Enter, then press the wheel or shifter button for this. Left or Del clears it. Each button has one job.";
+        aboutText = "Enter, then press the wheel or shifter button or D-pad direction for this. Left or Del clears it. Each button has one job.";
     if (g_category >= 0) {
         const Item& it = g_items[g_menuSel];
         double def;
@@ -9657,7 +9710,7 @@ bool engineButtonOnly() {
     const int key = g_cfg.carButton[kFnEngine];
     if (!g_cfg.engineKeyOnly || key < 0 || !g_wheelConnected.load()) return false;
     const int slot = extraSlot(key);
-    return key < 64 || (slot >= 0 && !deviceName(g_extraName[slot]).empty());
+    return key < 64 || hatName(key) || (slot >= 0 && !deviceName(g_extraName[slot]).empty());
 }
 
 // While you are getting into a car (before you sit, before the game turns

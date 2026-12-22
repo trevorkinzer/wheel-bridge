@@ -279,7 +279,8 @@ int main(int argc, char** argv) {
         }
         // The stick on wheel buttons: 1st-3rd on 0-2, reverse on 7; manual/automatic on 12.
         if (rig) out << "\n[Buttons.Simucube.1]\nA=-1\nB=133\nStart=66\n";
-        else if (!real) out << "\n[Buttons.Thrustmaster.1]\nA=-1\nShifter1=0\nShifter2=1\nShifter3=2\nShifterR=7\nToggleButton=12\n";
+        else if (!real) out << "\n[Buttons.Thrustmaster.1]\nA=-1\nShifter1=0\nShifter2=1\nShifter3=2\nShifterR=7\nToggleButton=12\n"
+                          "WheelDpad=1\nx=257\nShiftUpButton=4\nShiftDownButton=5\nRadioNext=4\nRadioPrevious=5\nRadioPower=6\n";
     }
 
     const fs::path repo = fs::absolute(argv[2]).parent_path().parent_path();
@@ -421,6 +422,39 @@ int main(int argc, char** argv) {
             w.set(EV_ABS, ABS_X, 32768);
             CHECK(car.engaged == 0 && car.drive == 1);
             button(7, false); g_speed = 10;
+
+            // The D-pad, and the shift paddles on the radio while D-pad left is held.
+            const auto padDown = [pad](int code) {
+                std::array<uint8_t, KEY_MAX / 8 + 1> keys{};
+                ioctl(pad, EVIOCGKEY(keys.size()), keys.data());
+                return (keys[static_cast<size_t>(code / 8)] >> (code % 8) & 1) != 0;
+            };
+            w.set(EV_ABS, ABS_HAT0Y, -1); m.tick(200);
+            CHECK(axis(pad, ABS_HAT0Y) == -1 && axis(pad, ABS_HAT0X) == 0);
+            w.set(EV_ABS, ABS_HAT0Y, 1); m.tick(200);
+            CHECK(axis(pad, ABS_HAT0Y) == 0 && padDown(0x133));   // down has another job: X (0x133), and only that
+            w.set(EV_ABS, ABS_HAT0Y, 0); m.tick(200);
+            CHECK(!padDown(0x133));
+            button(4, true); button(4, false);
+            const uint32_t gear = car.engaged;
+            CHECK(!padDown(BTN_TR));
+            button(4, true); button(4, false);
+            CHECK(car.engaged == gear + 1);          // the paddle shifts
+            w.set(EV_ABS, ABS_HAT0X, -1); m.tick(300);
+            CHECK(axis(pad, ABS_HAT0X) == -1);
+            button(4, true);
+            CHECK(padDown(BTN_TR) && !padDown(BTN_TL) && car.engaged == gear + 1);
+            button(4, false); button(5, true);
+            CHECK(padDown(BTN_TL) && !padDown(BTN_TR) && car.engaged == gear + 1);
+            button(5, false); button(6, true);
+            CHECK(padDown(BTN_SOUTH));
+            button(6, false); button(4, true);
+            w.set(EV_ABS, ABS_HAT0X, 0); m.tick(300);   // the radio let go before the paddle
+            CHECK(!padDown(BTN_TR) && axis(pad, ABS_HAT0X) == 0 && car.engaged == gear + 1);
+            button(4, false);
+            CHECK(car.engaged == gear + 1);
+            button(5, true); button(5, false);
+            CHECK(car.engaged == gear);
             button(12, true); button(12, false);
             CHECK(log().find("Gearbox: automatic.") != std::string::npos);
             CHECK(car.engaged == 4 && car.drive == 1 && car.lowest == 0 && car.highest == 7);

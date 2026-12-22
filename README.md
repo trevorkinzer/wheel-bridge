@@ -82,7 +82,8 @@ Get in a car, park, and press <kbd>&#92;</kbd> to open the menu. Arrows move and
 1. **Force feedback > Overall strength:** start around 40 and raise it in small steps. Most direct-drive bases start at 20 by themselves, but not MOZA, Fanatec or Turtle Beach: lower those before you drive. Keep your hands clear of the spokes the first time.
 2. **Calibrate pedals:** needed for separate USB pedals. With a MOZA, Logitech, Thrustmaster, Fanatec or Turtle Beach wheel, first set `SeparateDevice=1` in `[Pedals]` of [`WheelBridge.ini`](docs/LINUX.md#where-the-files-are). Until then a pedal may do nothing or the wrong thing. On a T300RS it is automatic.
 3. **Shifter:** assign each gear, then turn on **Gearbox & clutch > Manual gearbox**.
-4. **Steering > Softer around center:** optional. Less twitchy near the middle, without a dead zone. New in this port.
+4. **Button mapping:** any button or D-pad direction can have any job. **Wheel D-pad as D-pad** makes the whole D-pad work as a controller's. [Radio on the shift paddles](docs/LINUX.md#d-pad-and-radio).
+5. **Steering > Softer around center:** optional. Less twitchy near the middle, without a dead zone. New in this port.
 
 More settings appear with **Show advanced settings**, near the end of the main menu. The [T300RS settings I use](docs/LINUX.md#t300rs-settings) are a good place to start.
 
