@@ -72,7 +72,7 @@ An Asetek base needs its "high torque mode" switched on after every start: [aset
 
 ## Direct-drive bases and separate pedals
 
-One person has driven a Simucube 2 Pro with VNM pedals and shifter on this port; nobody has tried the other bases yet. Go slowly and [say how it went](https://github.com/trevorkinzer/wheel-bridge/issues/new/choose).
+One person has driven a Simucube 2 Pro with VNM pedals and shifter and a Simagic TB-1 handbrake on this port; nobody has tried the other bases yet. Go slowly and [say how it went](https://github.com/trevorkinzer/wheel-bridge/issues/new/choose).
 
 1. **Simucube base.** The kernel's own driver runs it. Use base firmware 1.0.49 or newer and, better, Linux 6.15 or newer. [Granite Devices' guide](https://granitedevices.com/wiki/Using_Simucube_wheel_base_in_Linux) covers the rest. Set the steering range in Simucube's own software, and the same number in the mod's menu.
 2. **VNM pedals and Simagic handbrake** need [rule B](../README.md#rule-b-separate-pedals-and-handbrakes), and so may other separate pedals and handbrakes.

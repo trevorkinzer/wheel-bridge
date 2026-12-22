@@ -17,11 +17,12 @@ These are the only devices driven so far, all in the game:
 | **ODDOR HANDBRAKE** | Analog handbrake |
 | **Simucube 2 Pro** | Steering, force feedback (driven by [sartic](#thanks)) |
 | **VNM Pedal V2** and **VNM Shifter V2** | Throttle and brake; shifting up and down (sartic) |
+| **Simagic TB-1** | Handbrake (sartic) |
 
 **Prepared, not driven yet:**
 
 - **Wheels:** Simucube 1 and the other Simucube 2 models, Asetek, Cammus, VRS DirectForce Pro, Simagic, PXN, Lite Star GT987, AccuForce Pro, FFBeast, OpenFFBoard, MMOS, and more Logitech models (G Pro, G923 in PlayStation mode, Driving Force Pro, MOMO). MOZA, Fanatec, Turtle Beach and the other Logitech wheels come from the original mod.
-- **USB pedals and handbrakes:** the other VNM models, Simagic, Heusinkveld, Asetek, Cammus, Fanatec, Simsonn and [others](packaging/linux/70-sim-racing.rules).
+- **USB pedals and handbrakes:** the other VNM models, Simagic TB-RS, Heusinkveld, Asetek, Cammus, Fanatec, Simsonn and [others](packaging/linux/70-sim-racing.rules).
 - **Steering wheels with their own USB cable:** Conspit.
 
 They are recognized by their USB ids or name; made-up devices stood in for some of them in the tests. [Details](docs/LINUX.md#direct-drive-bases-and-separate-pedals).
@@ -108,7 +109,7 @@ Something wrong? See [troubleshooting](docs/LINUX.md#troubleshooting).
 
 ## Thanks
 
-- **sartic** tested the mod on their own gear (Simucube 2 Pro, VNM pedals and shifter), sent logs and settings, and helped define the default settings for Simucube bases.
+- **sartic** tested the mod on their own gear (Simucube 2 Pro, VNM pedals and shifter, Simagic handbrake), sent logs and settings, and helped define the default settings for Simucube bases.
 - **[JacKeTUs](https://github.com/JacKeTUs)** collects the USB ids of sim racing hardware for Linux. Most of the devices this mod recognizes come from those lists.
 
 ## Credits and license
