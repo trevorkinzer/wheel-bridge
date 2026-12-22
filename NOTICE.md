@@ -19,6 +19,7 @@ This is a modified version of Wheel Bridge. From 22 December 2026, the Linux por
 
 - **PengVIn** (GPL-3.0-or-later): the runtime the port is a mod for. It is built against PengVIn's `pengvin_mod.h`, which is not included here.
 - **hid-tmff2** by Kimplul ([github.com/Kimplul/hid-tmff2](https://github.com/Kimplul/hid-tmff2)): its source explained how the T300RS handles force effects on Linux. No code is included.
+- **JacKeTUs**: most USB ids of the wheelbases, pedals, handbrakes and shifters come from [simracing-hwdb](https://github.com/JacKeTUs/simracing-hwdb) (GPL-2.0), [linux-steering-wheels](https://github.com/JacKeTUs/linux-steering-wheels) and [universal-pidff](https://github.com/JacKeTUs/universal-pidff) (GPL-2.0). The source of universal-pidff also explained how the kernel's generic driver handles force limits. Only the ids and those facts are used; no code is included.
 
 ## Trademarks
 
