@@ -111,6 +111,7 @@ Something wrong? See [troubleshooting](docs/LINUX.md#troubleshooting).
 
 - **Sartic** tested the mod on their own gear (Simucube 2 Pro, VNM pedals and shifter, Simagic handbrake), sent logs and settings, and helped define the default settings for Simucube bases.
 - **[JacKeTUs](https://github.com/JacKeTUs)** collects the USB ids of sim racing hardware for Linux. Most of the devices this mod recognizes come from those lists.
+- **willab64** pointed me to JacKeTUs's repositories.
 
 ## Credits and license
 
