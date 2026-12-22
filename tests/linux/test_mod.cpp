@@ -1,0 +1,319 @@
+// The built mod from start to shutdown: a stand-in PengVIn (fibers, natives,
+// overlay) loads WheelBridge.so, a uinput wheel is turned, and the virtual
+// gamepad that comes out is read back through evdev.
+//
+//   test_mod <WheelBridge.so> <WheelBridge.ini> [seconds to keep driving with the real wheel]
+//
+// With the third argument no made-up wheel is used: the first real one drives,
+// and the gamepad's state is printed. Its motors stay off.
+#include "FakeGame.h"
+#include "FakeWheel.h"
+
+#include <pengvin_mod.h>
+
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dirent.h>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <linux/uinput.h>
+#include <sstream>
+#include <string>
+#include <sys/ioctl.h>
+#include <ucontext.h>
+#include <unistd.h>
+#include <vector>
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
+
+// --- The stand-in PengVIn ---------------------------------------------------
+static ucontext_t g_main, g_fiber;
+static pengvin_fiber_fn g_entry;
+static bool g_inFiber = false, g_inCar = false;
+static float g_speed = 10;
+static int g_texts = 0, g_rects = 0, g_images = 0, g_blocks = 0;
+static std::string g_log;
+
+static uint64_t spawn(uintptr_t, pengvin_fiber_fn f, uintptr_t) {
+    static std::vector<char> stack(1 << 20);
+    g_entry = f;
+    getcontext(&g_fiber);
+    g_fiber.uc_stack.ss_sp = stack.data();
+    g_fiber.uc_stack.ss_size = stack.size();
+    g_fiber.uc_link = &g_main;
+    makecontext(&g_fiber, reinterpret_cast<void (*)()>(+[] { g_entry(0); }), 0);
+    return 1;
+}
+static bool waitFiber(uintptr_t, double) {
+    if (!g_inFiber) return false;
+    swapcontext(&g_fiber, &g_main);
+    return true;
+}
+static void toFloat(uint64_t& cell, float a, float b = 0) { const float v[2] = {a, b}; std::memcpy(&cell, v, 8); }
+static bool exists(uint64_t id) {
+    for (uint64_t k : {0x6471F11FF69D8A77ull, 0x124601077D955A79ull, 0x4C80A64DFE011982ull, 0xE5D157829F6B52FEull,
+                       0x8F49AC9944BF22DDull, 0x5ACC207E04945AEFull, 0x91D0AAF83DCF226Aull, 0x95BE623A0D24F67Eull}) if (id == k) return true;
+    return false;
+}
+static bool invoke(uint64_t id, const uint64_t*, size_t, uint64_t* r, size_t) {
+    if (!g_inFiber || !exists(id)) return false;
+    if (id == 0x6471F11FF69D8A77ull) r[0] = 1;                       // player
+    else if (id == 0x124601077D955A79ull) r[0] = g_inCar;            // sitting in a vehicle
+    else if (id == 0x4C80A64DFE011982ull) r[0] = !g_inCar;           // on foot
+    else if (id == 0xE5D157829F6B52FEull) r[0] = g_inCar ? 2 : 0;    // the vehicle
+    else if (id == 0x8F49AC9944BF22DDull) r[0] = g_inCar ? 1 : 0;    // its driver
+    else if (id == 0x5ACC207E04945AEFull) toFloat(r[0], g_speed);    // speed
+    else if (id == 0x95BE623A0D24F67Eull) toFloat(r[0], 0, g_speed); // speed vector
+    return true;
+}
+
+struct Mod {
+    pengvin_host_api_t host{};
+    pengvin_mod_callbacks_t cb{};
+    std::string dir;
+    uint32_t frame = 0;
+    void tick(int ms) {
+        pengvin_overlay_t o{};
+        o.size = sizeof(o); o.width = 1920; o.height = 1080;
+        o.rect = [](uintptr_t, float, float, float, float, float, float, float, float, float) { ++g_rects; };
+        o.text = [](uintptr_t, float, float, pengvin_utf8_t, float, float, float, float, float, int32_t) { ++g_texts; };
+        o.measure = [](uintptr_t, pengvin_utf8_t s, float scale, float* w, float*) { *w = static_cast<float>(s.len) * 8 * scale; };
+        o.image = [](uintptr_t, pengvin_utf8_t, float, float, float, float, float, float, float, float) { ++g_images; return 1; };
+        for (int t = 0; t < ms; t += 10) {
+            cb.tick(0, frame++, 0.01, true);
+            g_inFiber = true;
+            swapcontext(&g_main, &g_fiber);
+            g_inFiber = false;
+            cb.overlay(0, &o);
+            usleep(10000);
+        }
+    }
+    template <class F> bool until(int most, F&& done) {
+        for (int t = 0; t < most; t += 50) { if (done()) return true; tick(50); }
+        return done();
+    }
+};
+
+static int openPad() {
+    for (int i = 0; i < 1024; ++i) {   // the 33rd device and up are event256 and on
+        const std::string p = "/dev/input/event" + std::to_string(i);
+        const int fd = open(p.c_str(), O_RDWR | O_NONBLOCK);
+        if (fd < 0) continue;
+        char name[64]{};
+        ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
+        if (!std::strcmp(name, "Wheel Bridge")) return fd;
+        close(fd);
+    }
+    return -1;
+}
+static int axis(int fd, int code) { input_absinfo a{}; return ioctl(fd, EVIOCGABS(static_cast<unsigned>(code)), &a) < 0 ? -99999 : a.value; }
+
+int main(int argc, char** argv) {
+    if (argc < 3) return 2;
+    const int real = argc > 3 ? std::atoi(argv[3]) : 0;
+    FakeGame::refuse = argc > 3 && !std::strcmp(argv[3], "nohook");   // another build or mod: the gearbox code differs
+    if (access("/dev/uinput", R_OK | W_OK) != 0) { std::printf("skipped: no access to /dev/uinput\n"); return 77; }
+
+    namespace fs = std::filesystem;
+    char temp[] = "/tmp/wb-mod-XXXXXX";
+    if (!mkdtemp(temp)) return 1;
+    Mod m;
+    m.dir = temp;
+    {
+        std::ifstream in(argv[2]);
+        std::ofstream out(m.dir + "/WheelBridge.ini");
+        bool wheel = false, forces = false;
+        for (std::string l; std::getline(in, l);) {
+            if (l[0] == '[') { wheel = l.rfind("[Wheel]", 0) == 0; forces = l.rfind("[ForceFeedback]", 0) == 0; }
+            if (!real && wheel && l.rfind("NameContains=", 0) == 0) l = "NameContains=WB Test";
+            if (real && l.rfind("Enabled=", 0) == 0 && forces) l = "Enabled=0";   // never move a real wheel from a test
+            if (!real && wheel && l.rfind("PauseForController=", 0) == 0) l = "PauseForController=0";
+            out << l << '\n';
+        }
+        // The stick on wheel buttons: 1st-3rd on 0-2, reverse on 7; manual/automatic on 12.
+        if (!real) out << "\n[Buttons.Thrustmaster.1]\nA=-1\nShifter1=0\nShifter2=1\nShifter3=2\nShifterR=7\nToggleButton=12\n";
+    }
+
+    const fs::path repo = fs::absolute(argv[2]).parent_path().parent_path();
+    fs::create_directory(m.dir + "/WheelBridge");
+    for (const char* assets : {"skins", "menu", "sounds"}) fs::create_symlink(repo / assets, m.dir + "/WheelBridge/" + assets);
+
+    pengvin_host_api_t& h = m.host;
+    h.abi_version = PENGVIN_MOD_ABI_VERSION;
+    h.size = sizeof(h);
+    h.title_base = FakeGame::kBase;
+    h.title_timestamp = 1;
+    h.mod_dir = {reinterpret_cast<const uint8_t*>(m.dir.data()), m.dir.size()};
+    h.log = [](uintptr_t, pengvin_log_level_t, pengvin_utf8_t s) { std::printf("[host] %.*s\n", static_cast<int>(s.len), s.data); };
+    h.toast = [](uintptr_t, pengvin_utf8_t s, uint32_t) { std::printf("[toast] %.*s\n", static_cast<int>(s.len), s.data); };
+    h.natives.exists = exists;
+    h.natives.invoke = invoke;
+    h.natives.on_script_thread = [] { return g_inFiber; };
+    h.memory.read = FakeGame::read;
+    h.hooks.stage_entry = FakeGame::stageEntry;
+    h.memory_ext.output_size = [](uintptr_t, uint32_t* w, uint32_t* hh) { *w = 1920; *hh = 1080; };
+    h.input.block_title = [](uintptr_t, uint32_t) { ++g_blocks; };
+    h.input.is_key_down = [](uint8_t) { return false; };
+    h.input_ext.block_key = [](uintptr_t, uint8_t) {};
+    h.audio.clip_play_file = [](uintptr_t, uint32_t, pengvin_utf8_t, float) { return true; };
+    h.fibers = {0, spawn, nullptr, waitFiber};
+    m.cb.size = sizeof(m.cb);
+
+    void* lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
+    if (!lib) { std::printf("%s\n", dlerror()); return 1; }
+    auto entry = reinterpret_cast<pengvin_mod_entry_fn>(dlsym(lib, PENGVIN_MOD_ENTRY_SYMBOL));
+    if (!entry) return 1;
+    CHECK(!entry(&h, &m.cb));                       // another game build: refused
+    h.title_timestamp = 1794606036;
+    if (!entry(&h, &m.cb)) { std::printf("FAIL: the mod refused to start\n"); return 1; }
+
+    bool stopped = false;
+    if (real) {
+        g_inCar = true;
+        int pad = -1;
+        for (int t = 0; t < real * 5; ++t) {
+            m.tick(200);
+            if (pad < 0) pad = openPad();
+            if (pad >= 0) std::printf("steer %6d  throttle %4d  brake %4d\n", axis(pad, ABS_X), axis(pad, ABS_RZ), axis(pad, ABS_Z));
+        }
+        if (pad >= 0) close(pad);
+    } else {
+        Wheel w;
+        if (!w.open()) { std::printf("skipped: uinput refused the test wheel\n"); return 77; }
+        g_inCar = true;
+        m.tick(2500);
+        const auto log = [&] { std::ostringstream o; o << std::ifstream(m.dir + "/WheelBridge.log").rdbuf(); return o.str(); };
+        CHECK(log().find("WB Test") == std::string::npos);   // silent since plugged in: zeros are not a position
+        w.rest();
+        CHECK(m.until(4000, [&] { return log().find("WB Test") != std::string::npos; }));
+        m.tick(1000);
+        const int pad = openPad();
+        CHECK(pad >= 0);
+        const auto button = [&](int b, bool down, int ms = 250) { w.set(EV_KEY, BTN_JOYSTICK + b, down); m.tick(ms); };
+        if (FakeGame::refuse) {
+            button(12, true); button(12, false, 500);
+            CHECK(log().find("manual gearbox unavailable") != std::string::npos && log().find("Gearbox: manual.") == std::string::npos);
+            w.set(EV_ABS, ABS_Y, 0); m.tick(200);
+            CHECK(axis(pad, ABS_RZ) > 900);         // the rest still drives
+            close(pad);
+        } else if (pad >= 0) {
+            CHECK(axis(pad, ABS_X) == 0 && axis(pad, ABS_RZ) == 0 && axis(pad, ABS_Z) == 0);
+            CHECK(log().find("force feedback on") != std::string::npos && log().find("effects ready") != std::string::npos);
+            CHECK(w.gain == 0xFFFF && w.autocenter == 0);   // Strength=100; our own centering only
+            w.set(EV_ABS, ABS_X, 60000); m.tick(200);
+            CHECK(axis(pad, ABS_X) > 15000);
+            m.tick(300);
+            CHECK(w.pull() < -0.02 && w.active(FF_DAMPER));   // turned right: pulled back to the left
+            w.set(EV_ABS, ABS_X, 5000); m.tick(200);
+            CHECK(axis(pad, ABS_X) < -15000);
+            m.tick(300);
+            CHECK(w.pull() > 0.02);
+            CHECK(w.longest() <= 300);                        // a dead game lets the wheel go at once
+            usleep(1800000);                                  // the game stops ticking (a pause, a hang); the plugin allows it 1.5 s
+            CHECK(!w.active(FF_SPRING) && !w.active(FF_DAMPER) && !w.active(FF_PERIODIC));
+            m.tick(1500);
+            CHECK(w.pull() > 0.02);                           // and back
+            w.set(EV_ABS, ABS_X, 32768);
+            w.set(EV_ABS, ABS_Y, 0); m.tick(200);
+            CHECK(axis(pad, ABS_RZ) > 900 && axis(pad, ABS_Z) == 0);
+            w.set(EV_ABS, ABS_Y, 1023);
+            w.set(EV_ABS, ABS_RZ, 0); m.tick(200);
+            CHECK(axis(pad, ABS_Z) > 900 && axis(pad, ABS_RZ) == 0);
+            w.set(EV_ABS, ABS_RZ, 1023); m.tick(100);
+
+            // --- The gearbox, on the game's physics thread ---
+            FakeGame game;
+            FakeGame::Car &car = game.mine, &other = game.traffic;
+            game.start([pad] { return static_cast<float>(axis(pad, ABS_RZ)) / 1023; });   // the game reads the pad
+            CHECK(m.until(8000, [&] {                // ours is the one that follows the pedal
+                static int n = 0;
+                if (++n % 6 == 0) w.set(EV_ABS, ABS_Y, n % 12 ? 800 : 100);
+                return log().find("found the car's gearbox") != std::string::npos;
+            }));
+            w.set(EV_ABS, ABS_Y, 1023); m.tick(200);
+            CHECK(car.engaged == 4 && car.drive == 1 && car.lowest == 0 && car.highest == 7);   // automatic: only looking
+            button(12, true); button(12, false);
+            CHECK(log().find("Gearbox: manual.") != std::string::npos);
+            CHECK(car.drive == 3);                   // starts in neutral
+            button(1, true);
+            CHECK(car.engaged == 2 && car.drive == 1 && car.driveIn == 1);
+            button(1, false); CHECK(car.drive == 3); // the stick between gears
+            button(2, true);
+            CHECK(car.engaged == 3 && car.drive == 1);
+            w.set(EV_ABS, ABS_THROTTLE, 0); m.tick(250);
+            CHECK(car.engaged == 3 && car.drive == 3);   // clutch in
+            w.set(EV_ABS, ABS_THROTTLE, 1023); m.tick(250);
+            CHECK(car.drive == 1);
+            button(2, false);
+            button(7, true);
+            CHECK(car.engaged != 0 && car.drive == 3);   // reverse at 36 km/h: refused
+            g_speed = 0; w.set(EV_ABS, ABS_X, 50000); m.tick(600);   // short of the steering lock, where the endstop begins
+            CHECK(std::fabs(w.pull()) < 0.001 && w.active(FF_DAMPER));   // standing still: nothing pulls to the middle
+            CHECK(w.damperUpdates == 0);         // though the damping changed with the speed (see devices.cpp)
+            w.set(EV_ABS, ABS_X, 32768);
+            CHECK(car.engaged == 0 && car.drive == 1);
+            button(7, false); g_speed = 10;
+            button(12, true); button(12, false);
+            CHECK(log().find("Gearbox: automatic.") != std::string::npos);
+            CHECK(car.engaged == 4 && car.drive == 1 && car.lowest == 0 && car.highest == 7);
+            CHECK(other.engaged == 4 && other.drive == 1 && other.lowest == 0 && other.highest == 7);
+            CHECK(car.badReturns == 0 && other.badReturns == 0);
+            CHECK(log().find("running at 300 rad/s") != std::string::npos);   // the engine speed: a stack argument
+            game.running = false;
+
+            ff_effect e{};                          // the game's rumble must not hang on the upload
+            e.type = FF_RUMBLE; e.id = -1; e.u.rumble.strong_magnitude = 0x4000;
+            CHECK(ioctl(pad, EVIOCSFF, &e) >= 0);
+            input_event play{};
+            play.type = EV_FF; play.code = static_cast<uint16_t>(e.id); play.value = 1;
+            CHECK(write(pad, &play, sizeof(play)) == sizeof(play));
+
+            w.set(EV_ABS, ABS_Y, 0); m.tick(100);
+            g_inCar = false; m.tick(500);           // out of the car: hands off
+            CHECK(axis(pad, ABS_RZ) == 0 && axis(pad, ABS_X) == 0);
+            CHECK(!w.active(FF_SPRING) && !w.active(FF_DAMPER) && !w.active(FF_PERIODIC));
+            w.set(EV_ABS, ABS_Y, 1023);
+
+            g_texts = 0;
+            m.cb.on_key(0, 0xDC, true, 0, 0); m.cb.on_key(0, 0xDC, false, 0, 0);
+            m.tick(300);
+            CHECK(g_texts + g_images > 50 && g_blocks > 0);   // the menu opened, with its artwork
+            CHECK(g_images > 0);
+            m.cb.on_key(0, 0xDC, true, 0, 0); m.tick(300);
+
+            g_inCar = true; w.set(EV_ABS, ABS_Y, 0); m.tick(500);
+            CHECK(axis(pad, ABS_RZ) > 900);
+            w.unplug(); m.tick(500);                // unplugged at full throttle
+            const int still = axis(pad, ABS_RZ);
+            CHECK(still == 0 || still == -99999);
+            close(pad);
+
+            Wheel again;                            // plugged back in, and the game quits mid-corner
+            CHECK(again.open());
+            again.rest(); m.tick(1000);
+            again.set(EV_ABS, ABS_X, 60000);
+            CHECK(m.until(8000, [&] { return again.pull() < -0.02; }));
+            m.cb.shutdown(0);
+            stopped = true;
+            usleep(100000);
+            CHECK(!again.active(FF_SPRING) && !again.active(FF_DAMPER) && again.effects() == 0 && again.gain == 0xFFFF);
+            again.unplug();
+        }
+    }
+    if (!stopped) m.cb.shutdown(0);
+    usleep(200000);
+    CHECK(openPad() < 0);
+    std::ifstream log(m.dir + "/WheelBridge.log");
+    std::printf("--- WheelBridge.log\n%s", (std::ostringstream() << log.rdbuf()).str().c_str());
+    std::error_code ignored;
+    fs::remove_all(m.dir, ignored);
+    std::printf(failures ? "%d failure(s)\n" : "mod: ok\n", failures);
+    std::fflush(stdout);
+    _exit(failures ? 1 : 0);                        // the mod's pause watcher never ends, as in the game
+}

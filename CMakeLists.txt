@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 project(WheelBridge VERSION 0.9.0 LANGUAGES CXX)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+  include(cmake/Linux.cmake)   # the PengVIn mod
+  return()
+endif()
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Wheel Bridge must be built for Windows x64.")
 endif()

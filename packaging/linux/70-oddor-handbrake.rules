@@ -1,0 +1,10 @@
+# ODDOR handbrake (USB 1021:1888) on Linux.
+#
+# It declares a vendor-specific device class, so the kernel's HID driver skips
+# it until its ids are registered; and it has no joystick button, so desktops do
+# not give the logged-in user access to it.
+#
+#   sudo cp 70-oddor-handbrake.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1021", ATTR{idProduct}=="1888", RUN+="/bin/sh -c 'grep -q \"1021 1888\" /sys/bus/usb/drivers/usbhid/new_id || echo 1021 1888 > /sys/bus/usb/drivers/usbhid/new_id'"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="1021", ATTRS{idProduct}=="1888", TAG+="uaccess"
