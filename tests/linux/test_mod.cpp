@@ -315,7 +315,7 @@ int main(int argc, char** argv) {
         // The stick on wheel buttons: 1st-3rd on 0-2, reverse on 7; manual/automatic on 12.
         if (rig) out << "\n[Buttons.Simucube.1]\nA=-1\nB=133\nStart=66\n";
         else if (!real) out << "\n[Buttons.Thrustmaster.1]\nA=-1\nShifter1=0\nShifter2=1\nShifter3=2\nShifterR=7\nToggleButton=12\n"
-                          "WheelDpad=1\nx=257\nShiftUpButton=4\nShiftDownButton=5\nRadioNext=4\nRadioPrevious=5\nRadioPower=6\n"
+                          "WheelDpad=1\nx=257\nShiftUpButton=4\nShiftDownButton=5\nShiftUpButton2=259\nShiftDownButton2=6\nRadioNext=4\nRadioPrevious=5\nRadioPower=6\n"
                           "[Learned]\nYawSign=1\n";   // learned wrongly from radians read as degrees
     }
 
@@ -453,7 +453,7 @@ int main(int argc, char** argv) {
             CHECK(car.drive == 3);                   // starts in neutral
             button(1, true);
             CHECK(car.engaged == 2 && car.drive == 1 && car.driveIn == 1);
-            button(1, false); CHECK(car.drive == 3); // the stick between gears
+            button(1, false, 500); CHECK(car.drive == 3);   // the stick between gears, for longer than a shift takes
             button(2, true);
             CHECK(car.engaged == 3 && car.drive == 1);
             w.set(EV_ABS, ABS_THROTTLE, 0); m.tick(250);
@@ -494,13 +494,20 @@ int main(int argc, char** argv) {
             button(4, false); button(5, true);
             CHECK(padDown(BTN_TL) && !padDown(BTN_TR) && car.engaged == gear + 1);
             button(5, false); button(6, true);
-            CHECK(padDown(BTN_SOUTH));
+            CHECK(padDown(BTN_SOUTH) && car.engaged == gear + 1);
             button(6, false); button(4, true);
             w.set(EV_ABS, ABS_HAT0X, 0); m.tick(300);   // the radio let go before the paddle
             CHECK(!padDown(BTN_TR) && axis(pad, ABS_HAT0X) == 0 && car.engaged == gear + 1);
             button(4, false);
             CHECK(car.engaged == gear + 1);
             button(5, true); button(5, false);
+            CHECK(car.engaged == gear);
+            // Second buttons: a D-pad direction, which is then only that, and
+            // one that is also the radio's.
+            w.set(EV_ABS, ABS_HAT0X, 1); m.tick(250);
+            CHECK(car.engaged == gear + 1 && axis(pad, ABS_HAT0X) == 0);
+            w.set(EV_ABS, ABS_HAT0X, 0); m.tick(250);
+            button(6, true); button(6, false);
             CHECK(car.engaged == gear);
             button(12, true); button(12, false);
             CHECK(log().find("Gearbox: automatic.") != std::string::npos);

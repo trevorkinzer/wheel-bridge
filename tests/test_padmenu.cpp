@@ -54,9 +54,28 @@ int main() {
     for (uint64_t t = 3604; t < 4300; t += 4) toggles += count(tg.step(touch, t, true), kToggle, false);
     assert(toggles == 1);
 
-    // Layouts: Sony Cross / Circle / touchpad, others A / B / View + Menu.
-    assert(layoutFor(0x054C).confirm == 1 && layoutFor(0x054C).back == 2 && layoutFor(0x054C).toggleA == 13);
-    assert(layoutFor(0x045E).confirm == 0 && layoutFor(0x045E).toggleB == 7);
+    // Layouts: Sony Cross / Circle / R1 + D-pad right, others A / B / held View + Menu.
+    assert(layoutFor(0x054C).confirm == 1 && layoutFor(0x054C).back == 2 && layoutFor(0x054C).toggleA == 5 &&
+           layoutFor(0x054C).withRight);
+    assert(layoutFor(0x045E).confirm == 0 && layoutFor(0x045E).toggleB == 7 && !layoutFor(0x045E).withRight);
+
+    // R1 + D-pad right: toggles at once, once per press, and the right press
+    // doesn't also move the menu; plain right still does.
+    {
+        Nav nv;
+        Pad pair; pair.right = true; pair.toggle = true;
+        auto e = nv.step(pair, 5000, true, 0);
+        assert(count(e, kToggle, false) == 1 && count(e, kRight, false) == 0);
+        for (uint64_t t = 5004; t < 5600; t += 4) {
+            e = nv.step(pair, t, true, 0);
+            assert(count(e, kToggle, false) == 0 && count(e, kRight, false) == 0 && count(e, kRight, true) == 0);
+        }
+        nv.step(Pad{}, 5604, true, 0);
+        Pad right; right.right = true;
+        assert(count(nv.step(right, 5608, true, 0), kRight, false) == 1);
+        nv.step(Pad{}, 5700, true, 0);
+        assert(count(nv.step(pair, 5704, true, 0), kToggle, false) == 1);   // a second press toggles again
+    }
 
     // Held value keys step faster the longer they are held.
     assert(repeatSteps(0) == 1 && repeatSteps(12) == 1 && repeatSteps(13) == 2 && repeatSteps(31) == 5);

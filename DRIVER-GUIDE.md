@@ -87,7 +87,7 @@ You’ll need **Windows 10/11 x64**, the versions listed above and your wheel’
 > [!WARNING]
 > **VODKA stopped launching after you installed ViceHook 0.25.0?** Update to [ViceHook 0.27.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.27.1) or newer. Close the game first. Its release notes fix this startup crash ([ViceHook #87](https://github.com/0x000NULL/vicehook/issues/87)). Check `bin/ViceHook.dll` against the SHA-256 on the release page.
 
-1. Close the game. Download **[WheelBridge-0.9.1-beta.zip](https://github.com/maruyamajin/wheel-bridge/releases/download/0.9.1/WheelBridge-0.9.1-beta.zip)** from the release assets. For the matching source, see [Building](#building).
+1. Close the game. Download **[WheelBridge-0.9.1-beta.zip](https://github.com/maruyamajin/wheel-bridge/releases/download/0.9.1-beta/WheelBridge-0.9.1-beta.zip)** from the release assets. For the matching source, see [Building](#building).
 2. Extract the ZIP and open the **WheelBridge-0.9.1-beta** folder. In the VODKA launcher choose **Mods → Open folder**.
 3. Copy `WheelBridge.asi`, `WheelBridge.manifest.ini`, `WheelBridge.ini` and the `WheelBridge` folder directly beside `ViceHook.dll`. Enable `WheelBridge.asi` in **Mods**.
 
@@ -103,7 +103,7 @@ mods/
     └── sounds/
 ```
 
-**Another runtime?** larp-more-better, Project ReVIve, Kelvaroq and VIctory forks need ViceHook and SDL3.dll too. See [Other runtimes](README.md#other-runtimes) for their mods folders.
+**Another runtime?** larp-more-better, Project ReVIve, Kelvaroq and VIctory forks need ViceHook and SDL3.dll too. See [Other runtimes](README.md#other-runtimes) for their mods folders. Playing in a [multiplayer mod](README.md#multiplayer-mods)? Many bring an older ViceHook, so some features are off there.
 
 **Already installed?** Close the game and back up all Wheel Bridge items outside `mods`. Replace the ASI and manifest, merge the `WheelBridge` folder and **keep your INI** to preserve bindings and calibration. Missing settings use the plugin defaults, so the 0.9 road feel and 0.9.1's **Roll back on hills** are on. An INI from 0.8 keeps auto-blip and launch control on until you switch them off.
 
@@ -125,7 +125,7 @@ Start with **low strength** in your wheel software, set rotation to **900°** an
 | Control | Open menu | Move / adjust | Select / back |
 |---|---|---|---|
 | Keyboard | <kbd>&#92;</kbd> | ↑ ↓ / ← → | Enter / Backspace |
-| DualSense | Hold touchpad button | D-pad | Cross / Circle |
+| DualSense | R1 + D-pad right | D-pad | Cross / Circle |
 | Xbox | Hold View + Menu | D-pad | A / B |
 
 ### Setup guide
@@ -508,7 +508,7 @@ These are base values. Presets and saved profiles can change how the wheel feels
 
 More wheel tests are welcome, especially on the G920 and VelocityOne Race. I'd like to get better starting settings for each wheel and make the setup guide catch problems like reversed feedback and a busy MOZA serial port.
 
-Longer-term ideas include a wheel-button lap timer with splits, rev lights for more wheel brands, more car controls and support for additional runtimes and game builds. I'd love to cruise with friends on wheels one day. The current plugin is for single-player use.
+Longer-term ideas include a wheel-button lap timer with splits, rev lights for more wheel brands, more car controls and support for additional runtimes and game builds. I'd love to cruise with friends on wheels one day. Wheel Bridge has no multiplayer of its own, but it is meant to work inside multiplayer mods such as VI:MP ([details](README.md#multiplayer-mods)).
 
 ## Reporting issues
 
@@ -540,7 +540,7 @@ Of all things, it was the traffic that made me want a wheel in GTA VI. Someone s
 <details>
 <summary>Build the Windows x64 plugin and run the tests</summary>
 
-To build **0.9.1 beta**, check out the `0.9.1` release tag (`git switch --detach 0.9.1`). To play, download the [packaged ZIP](https://github.com/maruyamajin/wheel-bridge/releases/download/0.9.1/WheelBridge-0.9.1-beta.zip).
+To build **0.9.1 beta**, check out the `0.9.1-beta` release tag (`git switch --detach 0.9.1-beta`). To play, download the [packaged ZIP](https://github.com/maruyamajin/wheel-bridge/releases/download/0.9.1-beta/WheelBridge-0.9.1-beta.zip).
 
 With CMake and Visual Studio's x64 C++ tools, run the following from the project root.
 
@@ -594,4 +594,4 @@ g++ -std=c++17 -O2 -Isrc tools/tyre_replay.cpp -o tyre_replay   # replays a rese
 
 GPL-3.0-or-later. See [LICENSE](LICENSE) for the terms and [NOTICE.md](NOTICE.md) for third-party credits and trademark notices.
 
-[Back to top](#top) · [Download Wheel Bridge](https://github.com/maruyamajin/wheel-bridge/releases/download/0.9.1/WheelBridge-0.9.1-beta.zip)
+[Back to top](#top) · [Download Wheel Bridge](https://github.com/maruyamajin/wheel-bridge/releases/download/0.9.1-beta/WheelBridge-0.9.1-beta.zip)

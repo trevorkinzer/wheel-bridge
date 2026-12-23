@@ -27,7 +27,7 @@ else()
 endif()
 
 enable_testing()
-foreach(suite IN ITEMS mapping link ignition driver_input downshift handbrake latency assists tyres padmenu limits leds inputwatch camera cabin report drift2 road contact session camera_keys sim cabin_wheel suspension susp_feel dash mouse_layout city stability ffb_tune hill)
+foreach(suite IN ITEMS mapping link ignition driver_input downshift handbrake latency assists tyres padmenu limits leds inputwatch camera cabin report drift2 road contact session camera_keys sim cabin_wheel suspension susp_feel dash mouse_layout city stability ffb_tune hill clutch_shock bindings shift_overlap)
   add_executable(test_${suite} tests/test_${suite}.cpp)
   target_include_directories(test_${suite} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   target_compile_features(test_${suite} PRIVATE cxx_std_17)

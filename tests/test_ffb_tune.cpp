@@ -5,6 +5,10 @@
 using namespace wb::tune;
 int main() {
     assert(detect("MOZA R5 Base", 0x346E) == Base::Direct);
+    assert(detect("Simucube 2 Pro",0x16D0)==Base::Direct);
+    assert(detect("OpenFFBoard",0x1209)==Base::Direct);
+    assert(detect("PXN V12",0x11FF)==Base::Direct);
+    assert(detect("Lite Star GT987",0x11FF)==Base::Gear);
     assert(detect("Logitech G HUB G923 Racing Wheel for PlayStation and PC", 0x046D) == Base::Gear);
     assert(detect("Logitech G PRO Racing Wheel", 0x046D) == Base::Direct);
     assert(detect("Thrustmaster T300RS Racing wheel", 0x044F) == Base::Belt);

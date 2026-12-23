@@ -45,7 +45,8 @@ inline Base detect(const std::string& name, unsigned vid) {
     if (has("moza") || has("simagic") || has("simucube") || has("cammus") || has("asetek") ||
         has("conspit") || has("vrs") || has("direct drive") || has("dd pro") || has("csl dd") ||
         has("gt dd") || has("podium dd") || has(" dd1") || has(" dd2") || has("g pro") ||
-        has("pro racing") || has("t818"))
+        has("pro racing") || has("t818") || has("openffb") || has("ffbeast") || has("accuforce") ||
+        has("mmos") || has("v12") || has("vd6"))
         return Base::Direct;
     if (has("t300") || has("tx racing") || has("ts-pc") || has("ts-xw") || has("t-gt") || has("t248") ||
         has("csl elite") || has("clubsport") || has("t500") || has("t-rs"))

@@ -1,7 +1,7 @@
-Wheel Bridge 0.9.1-beta for Windows x64
+Wheel Bridge 0.9.2-beta for Windows x64
 =======================================
 
-Unofficial, single-player only, use at your own risk.
+Unofficial, story mode (VI:MP multiplayer untested), use at your own risk.
 BETA: please report how your wheel works (GitHub > Issues > Wheel test report).
 Help, clips and setups: Discord https://discord.gg/p3cAEgYJYh
 Save your game before trying the manual gearbox.
@@ -23,7 +23,30 @@ and merge the supplied WheelBridge folder. Keep your own INI (new settings use t
 them in the menu). Restore the backup to roll back.
 Leave pedals and handbrake released on first connection.
 
-NEW IN 0.9.1 (menu: backslash key)
+NEW IN 0.9.2 (menu: backslash key; DualSense: R1 + D-pad right)
+- First person no longer flickers at the roadside and works in any car
+  (no F7). View > Camera: Head swing glide, Head turn limit, Head return
+  speed; Field of view always applies.
+- The menu is six folders; Esc goes back one level. Every setting has a
+  description; a page's state shows there ("Now: ...").
+- Button mapping folder: every gear, car, camera, cruise and limiter
+  function takes a wheel button, a second button (paddles and a shifter's
+  sequential lever together), a key (taken from the game only while
+  driving) and a controller combo (two buttons held together).
+- One shifter, H and sequential on the same buttons: a tap shifts, a hold is
+  the gear. Gate to gate no longer stops in neutral. Reverse button for
+  sequential.
+- With Engine can stall on: Clutch to shift (every shift needs the clutch,
+  or it grinds) and Rough clutch shock (a fast release lurches the car).
+- Analog handbrake; Driving > Handbrake > Detect handbrake.
+- Button test shows each device's axes (with the travel reached) and a
+  button grid. Telemetry blocks move on their own in the HUD editor; new
+  Car radar. Driving tip pop-ups are off by default (Cabin > Driving tips).
+- Setup & tools > Record drive (turn on Show advanced settings first), then open WheelBridge\tools\drive-report.html
+  in a browser to see slides, tyre recovery, steering response and force
+  feedback explained (docs/drive-analysis.md on GitHub).
+
+NEW IN 0.9.1
 - Stalls & hill starts (new menu page, manual gearbox): Engine can stall,
   Hill load, Roll back on hills and idle creep. On a slope with the clutch
   in (or N) and off the brake, the car rolls back; stalled in gear with the
@@ -43,6 +66,9 @@ NEW IN 0.9.1 (menu: backslash key)
   speedometer and telemetry with the mouse. Enter saves, Esc cancels.
 - Gearbox & clutch > This car gearbox remembers Manual or Automatic per model.
 - Drift mode is now Steering assist (Custom, Off, Street, Training).
+- Other runtimes (larp forks, Project ReVIve, Kelvaroq) and VI:MP multiplayer
+  should work but are untested: see the README. WheelBridge.log names the
+  runtime and lists any features its ViceHook can't provide.
 
 NEW IN 0.9
 - The road through the wheel (menu > Simulation): each wheel's suspension

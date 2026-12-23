@@ -21,43 +21,88 @@ bool canEdit(){
 }
 void ratios(double* r) {
     const double a=std::max(0.5f,windowAspect());
-    const auto& c=g_cfg.tele;
-    const bool coach=g_cfg.gear.driftMode==3;
-    int count=c.inputs+c.gmeter+c.tyres+(c.drift||coach);
-    int width=count*104+(c.graph?180:-4);
-    if(coach&&!c.enabled) width=100;
-    r[0]=g_skin.width/std::max(1.f,g_skin.height)/a;
-    r[1]=std::max(width,100)/100./a;
-    r[2]=.419/.096/std::clamp(a,1.,4.);
+    r[Dial]=g_skin.width/std::max(1.f,g_skin.height)/a;
+    for(int k=Inputs;k<=Tyres;k++) r[k]=1./a;
+    r[Graph]=1.8/a;
+    r[Radar]=1./a;
+    r[Radio]=.419/.096/std::clamp(a,1.,4.);
 }
+// The panels the editor shows: the dial, and each telemetry block that is on.
+void shownParts(bool* s) {
+    const auto& c=g_cfg.tele;
+    const bool coach=g_cfg.gear.driftMode==3, only=coach&&!c.enabled;
+    s[0]=c.inputs&&!only; s[1]=c.gmeter&&!only; s[2]=c.drift||coach; s[3]=c.tyres&&!only; s[4]=c.graph&&!only; s[5]=c.radar&&carListOffered()&&!only;
+}
+bool shown(int i) {
+    if(i==Dial) return true;
+    if(i<Inputs||i>Radar) return false;
+    bool s[kTeleParts]; shownParts(s);
+    return s[i-Inputs];
+}
+bool joinedTele=false;   // JOIN pressed: save the blocks as one strip again
 void border(Rect b,uint32_t col) {
     float d=.002f/windowAspect();
     g_ui.rect(b.x,b.y,b.w,.002f,col);g_ui.rect(b.x,b.y+b.h-.002f,b.w,.002f,col);
     g_ui.rect(b.x,b.y,d,b.h,col);g_ui.rect(b.x+b.w-d,b.y,d,b.h,col);
 }
 void reset(){input={};slider=-1;sampled=false;}
+// Lay the telemetry blocks side by side again, from the first shown one.
+void joinTele(){
+    bool s[kTeleParts]; shownParts(s);
+    int first=-1; for(int k=0;k<kTeleParts;k++) if(s[k]){first=k;break;}
+    if(first<0) return;
+    const Place o=g_edit.p[Inputs+first];
+    const double a=std::max(0.5f,windowAspect());
+    Place strip=o; strip.x=o.x; // the first block keeps its place
+    for(int k=0;k<kTeleParts;k++) g_edit.p[Inputs+k]=stripPlace(strip,k,s,a);
+    // stripPlace starts at block 0: shift so the first shown block stays put.
+    const double shift=o.x-g_edit.p[Inputs+first].x;
+    double r[kPanels]; ratios(r);
+    for(int k=0;k<kTeleParts;k++){ g_edit.p[Inputs+k].x+=shift; fit(Inputs+k,g_edit.p[Inputs+k],r[Inputs+k]); }
+    joinedTele=true;
+}
 }
 void startLayout() {
     if(!mousehud::canEdit()) {toast("Park first. HUD editor needs ViceHook mouse support.");return;}
     auto& h=g_cfg.hud;auto& t=g_cfg.tele;
-    g_edit.start({h.x,h.y,h.size},{t.x,t.y,t.size},{});
-    double r[3];mousehud::ratios(r);
-    for(int i=0;i<2;i++) wb::layout::fit(i,g_edit.p[i],r[i]);
+    wb::layout::Place all[wb::layout::kPanels]{};
+    all[0]={h.x,h.y,h.size};
+    bool s[wb::layout::kTeleParts]; mousehud::shownParts(s);
+    const double a=std::max(0.5f,windowAspect());
+    for(int k=0;k<wb::layout::kTeleParts;k++)
+        all[wb::layout::Inputs+k]=t.part[k].x>=0?t.part[k]:wb::layout::stripPlace({t.x,t.y,t.size},k,s,a);
+    g_edit.start(all,wb::layout::kPanels);
+    double r[wb::layout::kPanels];mousehud::ratios(r);
+    for(int i=0;i<=wb::layout::Radar;i++) wb::layout::fit(i,g_edit.p[i],r[i]);
     mousehud::reset();
+    mousehud::joinedTele=false;
 }
 void finishLayout(bool save){
     if(!g_edit.active)return;
     save=save&&mousehud::canEdit();
     if(save) {
         auto* p=g_edit.p;
-        double r[3];mousehud::ratios(r);
-        for(int i=0;i<2;i++)wb::layout::snap(i,p[i],r[i]);
+        double r[wb::layout::kPanels];mousehud::ratios(r);
+        for(int i=0;i<=wb::layout::Radar;i++)wb::layout::snap(i,p[i],r[i]);
         auto round1=[](double x){return std::round(x*10)*.1;};
+        bool s[wb::layout::kTeleParts]; mousehud::shownParts(s);
         {
             std::lock_guard<std::mutex> lock(g_cfgLock);
             auto& h=g_cfg.hud;auto& t=g_cfg.tele;
             h.x=std::round(p[0].x);h.y=std::round(p[0].y);h.size=std::round(p[0].size);
-            t.x=round1(p[1].x);t.y=round1(p[1].y);t.size=std::round(p[1].size);
+            int first=-1; for(int k=0;k<wb::layout::kTeleParts;k++) if(s[k]){first=k;break;}
+            if(mousehud::joinedTele && first>=0) {
+                // One strip again: its origin is where block 0 would sit.
+                const auto& o=p[wb::layout::Inputs+first];
+                const double a=std::max(0.5f,windowAspect());
+                const auto zero=wb::layout::stripPlace({0,0,o.size},first,s,a);
+                t.x=round1(std::max(0.0,o.x-zero.x));t.y=round1(o.y);t.size=std::round(o.size);
+                for(auto& pt:t.part) pt={-1,0,0};
+            } else for(int k=0;k<wb::layout::kTeleParts;k++) {
+                if(!s[k]) continue;   // a hidden block keeps its place
+                const auto& q=p[wb::layout::Inputs+k];
+                t.part[k]={round1(q.x),round1(q.y),std::round(q.size)};
+            }
         }
         saveMenu();rememberSaved();g_menuDirty=false;
     }
@@ -77,14 +122,16 @@ void sliderAt(const MouseRow& row,float x){
 void menu(const Mouse& m) {
     const Rect button{.58f,.018f,.19f,.04f},back{.78f,.018f,.19f,.04f};
     auto btn=[&](Rect b,const char* label) {
-        g_ui.rect(b.x,b.y,b.w,b.h,b.hit(m.x,m.y)?0x127C79FF:0x101B29F5);
-        g_ui.text(label,b.x+b.w/2,b.y+.009f,.019f,0xE1FFFAFF,1);
+        themePanel(b.x,b.y,b.w,b.h,b.hit(m.x,m.y)?1.f:.85f);
+        if(b.hit(m.x,m.y)) g_ui.rect(b.x,b.y+b.h-.003f,b.w,.003f,themeAccent());
+        themeText(label,b.x+b.w/2,b.y+.010f,.018f,1,b.hit(m.x,m.y)?3:0);
         return (input.pressed&1) && b.hit(m.x,m.y);
     };
     const bool layout=btn(button,"EDIT HUD   [H]");
-    const bool goBack=btn(back,g_category<0?"CLOSE":"BACK");
+    const bool top=g_category<0&&g_group<0;
+    const bool goBack=btn(back,top?"CLOSE":"BACK");
     if(layout){startLayout();return;}
-    if(goBack || (input.pressed&2)) {slider=-1;clickKey(g_category<0?VK_ESCAPE:VK_BACK);return;}
+    if(goBack || (input.pressed&2)) {slider=-1;clickKey(top?VK_ESCAPE:VK_BACK);return;}
     if(!(input.held&1))slider=-1;
     if(slider>=0) {
         for(auto& row:g_mouseRows)if(row.index==slider){sliderAt(row,m.x);return;}
@@ -118,33 +165,43 @@ void menu(const Mouse& m) {
     for(int i=0;i<std::abs(input.steps);++i)moveSelection(input.steps>0?-1:1);
 }
 void layout(const Mouse& m) {
-    double ratio[3];ratios(ratio);
+    double ratio[kPanels];ratios(ratio);
     int hover=-1;
-    for(int i=0;i<2;i++){
+    for(int i=0;i<=Radar;i++){
+        if(!shown(i)) continue;
         const Rect b=box(i,g_edit.p[i],ratio[i]);
         if(b.hit(m.x,m.y)) hover=i;
-        border(b,i==g_edit.selected?0x4BF8DFFF:0xC0CBDAB0);
+        border(b,i==g_edit.selected?themeAccent():0xC0CBDAB0);
     }
-    const Rect toolbar{.18f,.012f,.64f,.057f};
-    g_ui.rect(toolbar.x,toolbar.y,toolbar.w,toolbar.h,0x0F1628F8);
-    g_ui.text("Drag to move   /   Scroll to resize",.194f,.029f,.018f,0xF5FFFFFF,0);
+    const Rect toolbar{.08f,.012f,.84f,.057f};
+    themePanel(toolbar.x,toolbar.y,toolbar.w,toolbar.h,.97f);
+    themeText("Drag to move  /  Scroll to resize",.094f,.031f,.016f,0,1);
     auto button=[&](float x,float w,const char* label,bool active) {
         Rect b{x,.021f,w,.039f};
-        g_ui.rect(x,b.y,w,b.h,b.hit(m.x,m.y)?0x097D77FF:active?0x16595CFF:0x2A354CFF);
-        g_ui.text(label,x+w/2,.031f,.016f,0xFFFFFFFF,1);
-        return (input.pressed&1) && b.hit(m.x,m.y);
+        const bool over=b.hit(m.x,m.y);
+        g_ui.rect(x,b.y,w,b.h,over?themeAccent():active?themeDimFill():themeTrack());
+        themeText(label,x+w/2,.032f,.015f,1,over||active?0:1);
+        return (input.pressed&1) && over;
     };
     if(input.pressed&2){finishLayout(false);return;}
-    const char* labels[]={"DIAL","TELE"};
-    for(int i=0;i<2;i++) if(button(.522f+i*.067f,.062f,labels[i],g_edit.selected==i))g_edit.selected=i;
-    if(button(.665f,.062f,"SAVE",true)){finishLayout(true);return;}
-    if(button(.732f,.079f,"CANCEL",false)){finishLayout(false);return;}
+    const char* labels[]={"DIAL","PEDALS","G","DRIFT","TYRES","GRAPH","RADAR"};
+    float bx=.30f;
+    for(int i=0;i<=Radar;i++) {
+        if(!shown(i)) continue;
+        if(button(bx,.055f,labels[i],g_edit.selected==i))g_edit.selected=i;
+        bx+=.058f;
+    }
+    if(button(.712f,.058f,"JOIN",joinedTele)){joinTele();return;}
+    if(button(.774f,.058f,"SAVE",true)){finishLayout(true);return;}
+    if(button(.836f,.076f,"CANCEL",false)){finishLayout(false);return;}
+    if(!shown(g_edit.selected)) g_edit.selected=Dial;
     int selected=g_edit.selected;
     const Rect b=box(selected,g_edit.p[selected],ratio[selected]);
     if(b.hit(m.x,m.y))hover=selected;
     if(toolbar.hit(m.x,m.y)&&g_edit.drag<0)return;
     if(hover>=0)border(box(hover,g_edit.p[hover],ratio[hover]),0xFFFFFFFF);
     if(!sampled)g_edit.move(hover,m.x,m.y,input,ratio);
+    if(g_edit.drag>=Inputs || (hover>=Inputs && input.steps)) joinedTele=false;   // moved apart again
 }
 // Before drawHud: read the mouse once and move the dragged panel, so the
 // HUD drawn this frame is already where the pointer is.
@@ -154,12 +211,13 @@ void early() {
     Mouse m{sizeof(Mouse),0,0,FALSE,0,0};
     if(!reader()(&m) || !m.inside || !std::isfinite(m.x) || !std::isfinite(m.y)) return;
     input.sample(m.buttons,m.wheel);
-    double ratio[3];ratios(ratio);
+    double ratio[kPanels];ratios(ratio);
     int hover=-1;
-    for(int i=0;i<2;i++) if(box(i,g_edit.p[i],ratio[i]).hit(m.x,m.y)) hover=i;
+    for(int i=0;i<=Radar;i++) if(shown(i) && box(i,g_edit.p[i],ratio[i]).hit(m.x,m.y)) hover=i;
     if(box(g_edit.selected,g_edit.p[g_edit.selected],ratio[g_edit.selected]).hit(m.x,m.y)) hover=g_edit.selected;
-    const Rect toolbar{.18f,.012f,.64f,.057f};
+    const Rect toolbar{.08f,.012f,.84f,.057f};
     if(!(toolbar.hit(m.x,m.y)&&g_edit.drag<0)) g_edit.move(hover,m.x,m.y,input,ratio);
+    if(g_edit.drag>=Inputs || (hover>=Inputs && input.steps)) joinedTele=false;
     early_m=m;sampled=true;
 }
 void frame() {

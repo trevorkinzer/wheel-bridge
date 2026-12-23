@@ -24,3 +24,4 @@ This is a modified version of Wheel Bridge. From 22 December 2026, the Linux por
 ## Trademarks
 
 GTA, Grand Theft Auto and Rockstar Games are trademarks of Take-Two Interactive Software. MOZA, Logitech, Thrustmaster, Fanatec and the product names mentioned are trademarks of their owners. This project is not affiliated with or endorsed by any of them.
+- **Linux port by trevorkinzer** ([github.com/trevorkinzer/wheel-bridge](https://github.com/trevorkinzer/wheel-bridge), GPL-3.0-or-later): Softer around center and the extra hardware recognition come from it. Its device ids come from JacKeTUs's [simracing-hwdb](https://github.com/JacKeTUs/simracing-hwdb) and [linux-steering-wheels](https://github.com/JacKeTUs/linux-steering-wheels), and the Simucube starting settings from a Simucube 2 Pro owner (Sartic).

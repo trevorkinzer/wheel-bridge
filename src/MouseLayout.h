@@ -9,7 +9,10 @@ struct Rect {
     bool hit(float u,float v) const {return u>=x && u<x+w && v>=y && v<y+h;}
 };
 struct Place {double x=0,y=0,size=0;};
-enum Panel {Dial,Telemetry,Radio};
+// The speedometer, then each telemetry block on its own (they can sit
+// apart), then the old radio slot (kept for the box maths).
+enum Panel {Dial,Inputs,GMeter,Drift,Tyres,Graph,Radar,Radio,kPanels};
+constexpr int kTeleParts=6;   // Inputs..Radar
 inline Rect box(int i,Place p,double ratio) {
     const float h=float(p.size*.01),w=float(h*ratio);
     return {float(p.x*.01)-(i==Dial?w*.5f:i==Radio?w:0),
@@ -37,6 +40,13 @@ inline void snap(int i,Place& p,double ratio){
     p.x=snapValue(p.x,left,100-w+left);
     p.y=snapValue(p.y,top,100-h+top);
 }
+// Telemetry blocks joined in one strip: block k's place, from the strip's
+// top-left and height (% of the screen), the shown blocks and the aspect.
+inline Place stripPlace(Place strip,int part,const bool shown[kTeleParts],double aspect){
+    double x=strip.x;
+    for(int k=0;k<part;k++) if(shown[k]) x+=strip.size*(k==Graph-Inputs?1.84:1.04)/aspect;
+    return {x,strip.y,strip.size};
+}
 inline bool safe(float speed,bool blocked,bool phone) {
     return std::isfinite(speed) && std::abs(speed)<.15f && !blocked && !phone;
 }
@@ -57,12 +67,13 @@ struct Editor {
     bool active=false;
     int drag=-1,selected=0;
     float dx=0,dy=0;
-    Place p[3]{};
-    void start(Place dial,Place tele,Place radio){
+    Place p[kPanels]{};
+    void start(const Place* in,int n){
         // Field by field: GCC 13 fails on *this=Editor{} here (internal compiler error).
-        active=true; drag=-1; selected=0; dx=dy=0; p[0]=dial;p[1]=tele;p[2]=radio;
+        active=true; drag=-1; selected=0; dx=dy=0;
+        for(int i=0;i<kPanels;i++) p[i]=i<n?in[i]:Place{};
     }
-    void move(int hover,float x,float y,const Input& in,const double ratio[3]){
+    void move(int hover,float x,float y,const Input& in,const double ratio[kPanels]){
         if(!(in.held&1)) drag=-1;
         if(hover>=0 && (in.pressed&1)) {
             selected=drag=hover;

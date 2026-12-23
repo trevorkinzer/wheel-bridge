@@ -56,27 +56,71 @@ inline double axleBalance(double front,double leftRear,double rightRear,double l
     // Avoid extra opposite lock when the fronts saturate first or lock.
     return (1.-.30*ramp((front-rear-.06)/.36))*(1.-.55*ramp(lock));
 }
+// How a slide ended. Only Controlled, Recovered and Stopped runs can set a
+// personal best; a spin or an impact loses the points; Interrupted (a bad or
+// missing sample, a pause) keeps what was shown but never sets a best.
+enum class Outcome { None, Controlled, Recovered, Stopped, Spin, Impact, Interrupted };
+inline const char* outcomeName(Outcome o) {
+    switch (o) {
+        case Outcome::Controlled: return "controlled exit";
+        case Outcome::Recovered: return "recovered";
+        case Outcome::Stopped: return "stopped";
+        case Outcome::Spin: return "spin";
+        case Outcome::Impact: return "impact";
+        case Outcome::Interrupted: return "interrupted";
+        default: return "";
+    }
+}
+constexpr int kScoringVersion = 2;   // 2: outcomes; spins and interruptions never set a best
 struct Run {
     double points=0, held=0, gap=0, peak=0, dwell=0;
+    double entryKmh=0, exitKmh=0, lastKmh=0;
+    double angleTime[19]{};          // time at each 5 degree band of |angle| (0..95), for the sustained range
     int links=0, direction=0, onset=0, mult=1;
     bool sliding=false;
+    Outcome outcome=Outcome::None;
+    // The angle held for the middle 80% of the slide's time (a spin's brief
+    // spike or a flick's crossing barely moves it).
+    void sustained(double& lo, double& hi) const {
+        double total=0; for (double t:angleTime) total+=t;
+        lo=hi=0; if (!(total>0)) return;
+        double acc=0; bool haveLo=false;
+        for (int b=0;b<19;++b) {
+            acc+=angleTime[b];
+            if (!haveLo && acc>=.1*total) { lo=b*5.; haveLo=true; }
+            if (acc>=.9*total) { hi=b*5.+5.; return; }
+        }
+        hi=95;
+    }
 };
 struct Meter {
     Run run{}, last{};
     double best=0, endAge=10, brakeAge=10, kickAge=10, clutchAge=10;
     bool crashed=false, brakeDown=false, clutchDown=false;
-    void clear() { *this={}; }
-    void finish(bool crash) {
+    int spins=0, impacts=0, interrupted=0;
+    // A new drive: the run and history go, the best stays (the caller keeps it per car).
+    void clear() { const double b=best; *this={}; best=b; }
+    void finish(Outcome how) {
+        run.outcome=how;
+        run.exitKmh=run.lastKmh;
         last=run;
-        if (!crash) best=std::max(best,run.points);
-        crashed=crash;
+        const bool counts=how==Outcome::Controlled || how==Outcome::Recovered || how==Outcome::Stopped;
+        if (counts) best=std::max(best,run.points);
+        crashed=how==Outcome::Spin || how==Outcome::Impact;
+        if (how==Outcome::Spin) ++spins;
+        if (how==Outcome::Impact) ++impacts;
+        if (how==Outcome::Interrupted) ++interrupted;
         endAge=0;
         run={};
     }
+    void finish(bool crash) { finish(crash ? Outcome::Impact : Outcome::Controlled); }
+    // A bad sample, a pause or a gap: a run in progress ends as Interrupted
+    // (shown, never a best); the next valid sample starts afresh.
+    void interrupt() { if (run.points>0) finish(Outcome::Interrupted); else run={}; }
     void step(double dt, double angle, double forward, double kmh, bool impact,
               bool handbrake, double clutch, double throttle, bool advanced) {
         if (!(dt>0 && dt<=.15) || !std::isfinite(angle) || !std::isfinite(forward) ||
-            !std::isfinite(kmh) || kmh<0 || kmh>1500) { clear(); return; }
+            !std::isfinite(kmh) || kmh<0 || kmh>1500) { interrupt(); return; }
         endAge+=dt; brakeAge+=dt; kickAge+=dt; clutchAge+=dt;
         if (handbrake && !brakeDown) brakeAge=0;
         brakeDown=handbrake;
@@ -86,19 +130,27 @@ struct Meter {
             clutchDown=false;
         }
         auto& r=run;
-        if (impact) { if (r.points>0) finish(true); else r={}; return; }
+        if (impact) { if (r.points>0) finish(Outcome::Impact); else r={}; return; }
         const double a=std::abs(angle);
-        if (advanced && r.points>0 && forward<-2 && kmh>20) { finish(true); return; }
+        // Spinning: going backwards, or turned past 100 degrees, with a run going.
+        if (r.points>0 && ((advanced && forward<-2 && kmh>20) || (a>100 && kmh>8) || (forward<-.5 && a>60))) {
+            finish(Outcome::Spin); return;
+        }
         r.sliding=forward>2 && kmh>=20 && a>=(advanced && r.sliding ? 7. : 10.) && a<=90;
         if (!r.sliding) {
             r.dwell=0;
-            if (r.points>0 && (r.gap+=dt)>=1.5) finish(false);
+            if (r.points>0) {
+                r.gap+=dt;
+                if (kmh<12 && forward<2) { finish(Outcome::Stopped); return; }
+                if (r.gap>=1.5) finish(r.peak>60 ? Outcome::Recovered : Outcome::Controlled);
+            }
             return;
         }
         const int sign=angle>0 ? 1 : -1;
         if (!r.direction) {
             r.direction=sign;
             r.onset=brakeAge<.65 ? 1 : kickAge<.65 ? 2 : 0;
+            r.entryKmh=kmh;
         }
         // A flick across zero only counts after committing to the opposite slide.
         if (advanced && sign!=r.direction && a>=12) {
@@ -110,6 +162,8 @@ struct Meter {
         r.peak=std::max(r.peak,a);
         r.gap=0;
         r.held+=dt;
+        r.lastKmh=kmh;
+        r.angleTime[std::clamp(int(a/5.),0,18)]+=dt;
         r.mult=std::min(5,1+int(r.held/2.)+std::min(2,r.links));
         r.points+=kmh*dt*.1*r.mult*(advanced ? std::min(a,50.)*(1.-ramp((a-55.)/30.)) : a);
     }

@@ -13,6 +13,11 @@ struct HPattern {
     int last = neutral;
     uint64_t lastAt = 0;
     bool active = true;
+    // How long the last gear is kept after its button lets go. Passing from
+    // one gate to the next takes 0.15-0.4 s; keeping the gear that long goes
+    // straight 2 -> 3 instead of 2 -> N -> 3 (the game's shift animation and
+    // the cabin stick were caught in neutral). Left in neutral, it is N after this.
+    uint64_t holdMs = 60;
 
     template <std::size_t N>
     int sample(uint64_t now, const int (&binding)[8], uint64_t wheel,
@@ -39,7 +44,7 @@ struct HPattern {
         if (gear >= 0) {
             last = gear;
             lastAt = now;
-        } else if (now - lastAt >= 60) {
+        } else if (now - lastAt >= holdMs) {
             last = neutral;
         }
         return active ? last : sequential;
@@ -98,5 +103,16 @@ struct RadioKeys {
         }
     }
 };
+
+// Analog handbrake (0.9.2): the game's handbrake is on or off, so a lever's
+// pull sets how much of the time it is held, in 100 ms periods. Under the
+// dead zone it is off; from `full` percent on it stays on.
+inline bool handbrakePulse(double pulledPct, uint64_t now, double deadPct = 5.0, double fullPct = 85.0) {
+    if (!(pulledPct > deadPct)) return false;
+    if (pulledPct >= fullPct) return true;
+    const double duty = (pulledPct - deadPct) / (fullPct - deadPct);
+    constexpr uint64_t kPeriodMs = 100;
+    return static_cast<double>(now % kPeriodMs) < duty * kPeriodMs;
+}
 
 } // namespace wb

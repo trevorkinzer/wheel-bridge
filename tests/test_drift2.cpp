@@ -90,5 +90,54 @@ int main(){
     r.step(.02,20,10,36,false,false,0,.7,true);CHECK(r.run.onset==1)
     r.clear();r.step(.02,0,10,36,false,false,1,.7,true);
     r.step(.02,20,10,36,false,false,0,.7,true);CHECK(r.run.onset==2)
+    // Replays: each scenario at 30, 60 and 120 Hz and with uneven frames.
+    for (int rate : {30, 60, 120, 0}) {
+        unsigned seed = 7;
+        auto dtNext = [&]() {
+            if (rate) return 1.0 / rate;
+            seed = seed * 1103515245u + 12345u;
+            return 0.008 + (seed >> 16) % 1000 / 1000.0 * 0.05;   // 8..58 ms, uneven
+        };
+        auto drive = [&](Meter& m, double seconds, auto angleAt, double fwd, double kmh, bool impact = false) {
+            for (double t = 0; t < seconds;) { const double dt = dtNext(); m.step(dt, angleAt(t), fwd, kmh, impact, false, 0, .8, true); t += dt; }
+        };
+        // Straight and an ordinary corner: no slide.
+        { Meter m; drive(m, 3, [](double){ return 0.0; }, 20, 72); drive(m, 3, [](double){ return 4.0; }, 20, 72);
+          CHECK(!m.run.points && m.last.outcome == Outcome::None && !m.best) }
+        // A sustained slide with a controlled exit banks a best, with entry/exit and the held range.
+        { Meter m; drive(m, 4, [](double){ return 32.0; }, 14, 60); drive(m, 2, [](double){ return 0.0; }, 20, 70);
+          double lo, hi; m.last.sustained(lo, hi);
+          CHECK(m.last.outcome == Outcome::Controlled && m.best > 0 && m.last.entryKmh == 60 && lo >= 25 && hi <= 40 && m.last.links == 0) }
+        // A rapid flick across the centre is not a link; a committed change is.
+        { Meter m; drive(m, 1.5, [](double){ return 30.0; }, 14, 60); drive(m, .08, [](double){ return -20.0; }, 14, 60);
+          drive(m, 1, [](double){ return 30.0; }, 14, 60); CHECK(m.run.links == 0)
+          drive(m, 1.5, [](double){ return -30.0; }, 14, 60); CHECK(m.run.links == 1) }
+        // A donut: a long slide one way builds no links.
+        { Meter m; drive(m, 10, [](double){ return 70.0; }, 3, 25); CHECK(m.run.links == 0 && m.run.points > 0) }
+        // A spin (past 100 degrees, then backwards) loses the run and keeps the old best.
+        { Meter m; drive(m, 3, [](double){ return 30.0; }, 14, 60); drive(m, 2, [](double){ return 0.0; }, 20, 70);
+          const double before = m.best;
+          drive(m, 2, [](double){ return 40.0; }, 14, 60); drive(m, .3, [](double){ return 120.0; }, 1, 30);
+          CHECK(m.last.outcome == Outcome::Spin && m.crashed && m.best == before && m.spins == 1) }
+        // A low-speed spin never banks.
+        { Meter m; drive(m, 2, [](double){ return 35.0; }, 7, 25); drive(m, .5, [](double){ return 150.0; }, -1, 10);
+          CHECK(m.last.outcome == Outcome::Spin && m.best == 0) }
+        // Hard braking without an impact is not a crash.
+        { Meter m; drive(m, 2, [](double){ return 25.0; }, 14, 60);
+          for (double k = 60; k > 25; k -= 1) m.step(dtNext(), 25, 12, k, false, false, 0, 0, true);
+          drive(m, 2, [](double){ return 0.0; }, 8, 28); CHECK(!m.crashed && m.last.outcome == Outcome::Controlled) }
+        // An impact loses the points.
+        { Meter m; drive(m, 2, [](double){ return 25.0; }, 14, 60); m.step(.02, 25, 14, 60, true, false, 0, .8, true);
+          CHECK(m.last.outcome == Outcome::Impact && m.best == 0) }
+        // An interrupted session (a bad sample, then a pause) shows the run and keeps the best.
+        { Meter m; drive(m, 3, [](double){ return 30.0; }, 14, 60); drive(m, 2, [](double){ return 0.0; }, 20, 70);
+          const double before = m.best;
+          drive(m, 2, [](double){ return 30.0; }, 14, 60); m.step(.02, std::nan(""), 14, 60, false, false, 0, .8, true);
+          CHECK(m.last.outcome == Outcome::Interrupted && m.last.points > 0 && m.best == before)
+          m.step(.5, 30, 14, 60, false, false, 0, .8, true); CHECK(!m.run.points && m.best == before) }
+        // Slowing to a stop ends it as stopped.
+        { Meter m; drive(m, 2, [](double){ return 30.0; }, 10, 40); drive(m, .5, [](double){ return 5.0; }, 1, 5);
+          CHECK(m.last.outcome == Outcome::Stopped) }
+    }
     std::puts("Drift 2 passed at 20, 30, 60, 144 and 240 Hz");
 }

@@ -1,6 +1,75 @@
 # Changelog
 
-## 0.9.1-beta (unreleased)
+## 0.9.2-beta (2026-12-23)
+
+0.9.2 is about the cockpit and the controls: a first-person camera that no
+longer flickers, a simpler menu, every button mappable from a wheel, a key or
+a controller, and a drive recorder that explains what the car did.
+
+### First person
+- **No more roadside flicker:** head swing glides between two cameras, so the camera on screen is never moved by script. **Head swing glide** (ms) sets the glide; 0 is the old direct way. Head tracking (opentrack) glides too.
+- **Works in any car:** the eyes come from the driver's head bone when a car has no first-person calibration (no F7 needed).
+- **Head swing:** a little by default; **Head turn limit** (20°), **Head return speed** (200%: back to the road faster than it turns away, eased with no hitch). **Field of view** always applies.
+
+### Menu
+- **Six folders** on the first page (Wheel & force feedback, Driving, View, HUD, Button mapping, Setup & tools) plus Save / Undo / close; Esc goes back one level.
+- **All button mapping in one folder:** Gear buttons (sequential, Reverse, H-pattern with the wizard), Car buttons, Camera buttons, Controller buttons, Button test.
+- **A description for every setting.** A page's state now shows in the description ("Now: ...") instead of on the right.
+- **Button test** shows every device like a sim's controller page: eight axes with the travel reached, what each drives, and a numbered button grid that lights on press and tints buttons that have a job.
+- Device panels, the HUD editor, mouse buttons and telemetry follow the menu theme. DualSense opens the menu with **R1 + D-pad right**.
+
+### Controls
+- **Keyboard and controller bindings** for every gear, car, camera, cruise and limiter function, apart from the wheel button. A key is taken from the game only while driving (with a warning if the game uses it); a controller binding is two buttons held together, so each button alone keeps its game job.
+- **A second device button** per function: wheel paddles and a shifter's sequential lever can both shift.
+- **One shifter, H and sequential:** when a shifter reports the same buttons in both modes (VelocityOne Multi-Shift), a tap shifts sequentially and a hold is the H gear.
+- **Gate to gate without neutral:** the last H gear is kept 350 ms after its button lets go.
+- **Reverse button** for sequential shifting (R when stopped, again for N).
+- **Keys are only real keys:** a controller's Windows gamepad codes can no longer be bound as a key (one made the handbrake shift up).
+- **Analog handbrake:** the lever's pull pulses the game's handbrake. **Detect handbrake** finds its device and axis.
+
+### Clutch and gearbox (with Engine can stall on)
+- **Clutch to shift** covers every shift (H, paddles, sequential): without the clutch it grinds and stays in gear.
+- **Rough clutch shock:** a fast release after a shift or from N into 1st lurches the car, judders the engine and kicks the wheel.
+
+### Cabin
+- **1:1 steering wheel:** the rest is learned once and kept, so the game's idle nudge no longer turns it; the pose is set every frame.
+- **Gear stick follows the gear:** found by its name or by its place beside the seat (the log lists what it found).
+- The tyres block no longer says "no tyre data" when parked.
+- **Driving tips** pop-ups (clutch in to start, stalled ...) are off by default.
+
+### HUD and telemetry
+- **Every telemetry block moves on its own** in the HUD editor; JOIN puts them back in one strip.
+- **Car radar:** cars within 20 m from above, orange on the side where one is alongside.
+- Telemetry is on by default with the drift meter and the radar. The radar and G-meter glide between readings instead of stepping.
+
+
+### Drive analysis (first build)
+- **Record drive** is in every build now (menu > Setup & tools, shown with Show advanced settings on). One drive, one clock, versioned CSV (schema 2 adds sideslip, rpm, stall, slide outcome, force before limits, dropped-row count). Written off the force loop; recording changes nothing about driving.
+- **tools/drive-report.html**: four analyses from one recording (differential behaviour, tyre recovery, steering response, self-alignment) plus every slide with its lead-up, labelled observed / estimated / modeled. See docs/drive-analysis.md.
+- **Slide meter (scoring 2)**: outcomes (controlled, recovered, stopped, spin, impact, interrupted); a bad sample or pause no longer erases the best; spins and low-speed spins never bank; a short airborne moment no longer kills the run; impacts need 20 ms or more of data; entry/exit speed, held angle range. Personal records per car, input, assist and scoring version.
+- **Drift meter style: Analysis** shows signed angle, speed, time held and steering during a slide, and how it ended afterwards.
+
+From trevorkinzer's Linux port (github.com/trevorkinzer/wheel-bridge), the
+parts that help on Windows too:
+
+- **Softer around center (Steering, off):** less steering per degree near the
+  middle, without a dead zone; full lock stays where it is. The counter-steer
+  pull follows the same curve. Each driving preset has its own **Softer
+  center** too: City and SUV start at 30%, like modern road cars with
+  variable-ratio steering. The higher of the preset's and yours is used.
+- **More hardware recognised:** Simucube 1 and 2 bases (pedals looked for on
+  USB by themselves, a gentle 20% first start, starting settings from a
+  Simucube 2 Pro owner), Asetek, Cammus, VRS, Simagic, PXN, AccuForce,
+  FFBeast, OpenFFBoard and MMOS bases; VNM, Simagic, Heusinkveld, Fanatec,
+  Asetek, Cammus, Leo Bodnar and other USB pedals, shifters and handbrakes by
+  their USB ids; and Conspit rims on their own USB cable ([Shifter] AlsoNames).
+- **Wheel type** knows the new direct-drive bases.
+- **Multiplayer mods:** Wheel Bridge notes VI:MP in the log, and lists the
+  features an older ViceHook turns off. Many multiplayer mods bring their own,
+  often older ViceHook (VI:MP does), so some features are off there. The
+  README says how VI:MP server owners let Wheel Bridge in (vimp_allowed_files).
+
+## 0.9.1-beta (2026-12-23)
 
 0.9.1 is about hill starts, stalls and an easier setup. Codex (OpenAI)
 built the stall and creep model, per-model gearbox, HUD editor and setup

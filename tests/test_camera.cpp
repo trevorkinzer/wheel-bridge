@@ -177,10 +177,59 @@ int main() {
             for (int i = 0; i < 600; ++i) p = h.step(in, cfg);
             return p;
         };
-        // Sliding to the right at 18 deg (the car drifts left): look left into the drift, about 14 deg.
+        // Sliding to the right at 18 deg (the car drifts left): look left into the drift, about 10 deg.
         MotionInput slide; slide.speed = 16; slide.vRight = 5; slide.vForward = 15;
         const HeadPose s = settle(slide);
-        assert(s.yaw > 12 && s.yaw < 16);
+        assert(s.yaw > 8.5 && s.yaw < 11.5);
+        // A big slide at full Look into the slide: never past 45 deg, so the road ahead stays in view.
+        {
+            MotionConfig full = cfg; full.driftLook = 1.0; full.maxYaw = 45;
+            MotionInput big; big.speed = 16; big.vRight = 14; big.vForward = 10;
+            HeadMotion h; HeadPose p;
+            big.dt = 1.0 / 60;
+            for (int i = 0; i < 600; ++i) p = h.step(big, full);
+            assert(p.yaw > 40 && p.yaw < 45.5);
+            // Straight again: back toward the road ahead within half a second.
+            MotionInput straight; straight.speed = 16; straight.vForward = 16; straight.dt = 1.0 / 60;
+            int k = 0;
+            do { p = h.step(straight, full); ++k; } while (std::fabs(p.yaw) > 5 && k < 600);
+            assert(k < 30);
+        }
+        // A slide that fades over 1.2 s: the head is back before the slide ends,
+        // and sooner with a higher Head return speed.
+        {
+            auto backAfter = [&](double returnSpeed) {
+                MotionConfig f = cfg; f.driftLook = 1.0; f.returnSpeed = returnSpeed; f.maxYaw = 45;
+                HeadMotion h; HeadPose p; double t = 0; const double dt = 1.0 / 35;
+                for (int i = 0; i < 35 * 8; ++i, t += dt) {
+                    const double slip = t < 2 ? 40 * t / 2 : t < 3 ? 40 : t < 4.2 ? 40 * (1 - (t - 3) / 1.2) : 0;
+                    MotionInput in; in.dt = dt; in.speed = 15;
+                    in.vForward = 15 * std::cos(slip * kDeg); in.vRight = 15 * std::sin(slip * kDeg);
+                    p = h.step(in, f);
+                    if (t > 3 && std::fabs(p.yaw) < 5) return t - 3;
+                }
+                return 99.0;
+            };
+            const double slow = backAfter(1.0), normal = backAfter(2.0), quick = backAfter(3.0);
+            assert(normal < 1.0 && quick < normal && normal < slow);
+        }
+        // The default limit is small: a big slide turns the head at most 20 deg.
+        {
+            MotionConfig f = cfg; f.driftLook = 1.0;
+            MotionInput big; big.speed = 16; big.vRight = 14; big.vForward = 10; big.dt = 1.0 / 60;
+            HeadMotion h; HeadPose p;
+            for (int i = 0; i < 600; ++i) p = h.step(big, f);
+            assert(std::fabs(p.yaw) <= 20.5);
+        }
+        // Head turn limit: a big slide at full look stays within it.
+        {
+            MotionConfig f = cfg; f.driftLook = 1.0; f.maxYaw = 25;
+            MotionInput big; big.speed = 16; big.vRight = 14; big.vForward = 10; big.dt = 1.0 / 60;
+            big.yawRate = 60;
+            HeadMotion h; HeadPose p;
+            for (int i = 0; i < 600; ++i) p = h.step(big, f);
+            assert(std::fabs(p.yaw) <= 25.5 && std::fabs(p.yaw) > 20);
+        }
         // Turning left at 30 deg/s, 20 m/s: look left into the corner, pushed right.
         MotionInput corner; corner.speed = 20; corner.vForward = 20; corner.yawRate = 30;
         const HeadPose c = settle(corner);

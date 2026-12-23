@@ -11,7 +11,11 @@ int main(){
     assert(std::filesystem::create_directory(d));
     g_dir=d.wstring()+wchar_t(std::filesystem::path::preferred_separator);
     buildMenu();bool found=false;
-    for(auto index:visibleItems())if(g_items[index].action==kActGearStudy)found=true;
+    // In a folder of the menu, with the advanced settings shown.
+    g_showAdvanced=true;
+    for(g_group=g_groupFirst;g_group<int(g_items.size());++g_group)
+        for(auto index:visibleItems())if(g_items[index].action==kActGearStudy)found=true;
+    g_group=-1;g_showAdvanced=false;
     assert(found);
     toggleRoadCapture(false,false,true);assert(!roadState);
     g_driving=true;g_roadCar=true;g_carModel=kModelFuto;g_driverSession=32;
