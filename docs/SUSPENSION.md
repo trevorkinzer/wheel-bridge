@@ -1,5 +1,7 @@
 # Wheel Bridge 0.9 • Suspension research 1
 
+> Developer builds only: the recorders are left out of release builds. Build with `-DWB_RESEARCH=1` to use them.
+
 Use the root menu's **Record suspension test** action with **Tyre force feedback** enabled. The probe runs only during this capture. It uses the established player gearbox link and reads candidate wheel data. It never supplies steering forces or modifies vehicle physics. The previous road and session recording formats remain unchanged.
 
 ## First drive

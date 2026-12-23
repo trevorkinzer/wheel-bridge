@@ -594,12 +594,27 @@ def i_sim(c):
     c.arc(32, 50, 10, 0, 2 * math.pi); c.stroke()
 
 
+def i_hill(c):
+    # a hill, a car parked on it, and an arrow rolling back down the slope
+    c.move_to(5, 54); c.line_to(59, 54); c.line_to(59, 27); c.close_path(); c.stroke()
+    a = math.atan2(-27, 54)
+    c.save(); c.translate(42, 32); c.rotate(a)
+    # local frame: x up the slope, negative y away from it; the car sits clear of the line
+    c.move_to(-15, -5); c.line_to(-15, -12); c.line_to(-8, -13); c.line_to(-4, -20); c.line_to(8, -20)
+    c.line_to(12, -13); c.line_to(16, -12); c.line_to(16, -5); c.close_path(); c.fill()
+    c.restore()
+    c.save(); c.translate(14, 31); c.rotate(a)
+    c.move_to(9, 0); c.line_to(-8, 0); c.stroke()
+    c.move_to(-2, -6); c.line_to(-8, 0); c.line_to(-2, 6); c.stroke()
+    c.restore()
+
+
 def icons(out):
     for name, f in (("steering", i_steering), ("force", i_force), ("preset", i_preset), ("shifter", i_shifter),
                     ("gearbox", i_gearbox), ("speedo", i_speedo), ("leds", i_leds), ("tele", i_tele),
                     ("buttons", i_buttons), ("carfn", i_carfn), ("test", i_test), ("save", i_save),
                     ("drift", i_drift), ("assist", i_assist), ("cabin", i_cabin), ("camera", i_camera),
-                    ("menu", i_menu), ("sim", i_sim)):
+                    ("menu", i_menu), ("sim", i_sim), ("hill", i_hill)):
         icon(out, name, f)
 
 

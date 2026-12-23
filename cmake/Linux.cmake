@@ -114,6 +114,16 @@ target_compile_features(test_still PRIVATE cxx_std_17)
 target_link_libraries(test_still PRIVATE Threads::Threads)
 add_test(NAME still COMMAND test_still $<TARGET_FILE:linux-probe>)
 set_tests_properties(force force_killed still PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+# Upstream's tests that include the whole of WheelBridge.cpp.
+foreach(suite city_game gear_study)
+  add_executable(test_${suite} tests/test_${suite}.cpp tests/linux/BareHost.cpp ${layer}/host.cpp ${layer}/GearHook.cpp ${layer}/InFolder.cpp)
+  target_link_libraries(test_${suite} PRIVATE platform ${CMAKE_DL_LIBS})
+  target_include_directories(test_${suite} PRIVATE ${layer})
+  target_compile_options(test_${suite} PRIVATE -w)
+  add_test(NAME ${suite} COMMAND test_${suite})
+endforeach()
+target_compile_definitions(test_gear_study PRIVATE WB_RESEARCH=1)
+
 # Loads the built mod in a stand-in PengVIn and drives with a made-up wheel.
 # Needs /dev/uinput; skipped without it.
 add_executable(test_mod tests/linux/test_mod.cpp)

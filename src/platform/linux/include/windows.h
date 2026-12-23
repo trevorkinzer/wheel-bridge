@@ -174,6 +174,28 @@ BOOL GetClientRect(HWND w, RECT* r);
 BOOL ShowWindowAsync(HWND w, int how);
 HWND CreateWindowExW(DWORD, const wchar_t*, const wchar_t*, DWORD, int, int, int, int, HWND, void*, HMODULE, void*);
 BOOL DestroyWindow(HWND w);
+// No clipboard and no reading of the screen here: setup codes and Auto
+// brightness say so, or do nothing.
+struct HDC__; using HDC = HDC__*; using HGLOBAL = void*; using COLORREF = DWORD;
+constexpr UINT CF_UNICODETEXT = 13, GMEM_MOVEABLE = 2;
+constexpr COLORREF CLR_INVALID = 0xFFFFFFFF;
+inline BOOL OpenClipboard(HWND) { return FALSE; }
+inline BOOL EmptyClipboard() { return FALSE; }
+inline BOOL CloseClipboard() { return FALSE; }
+inline HANDLE SetClipboardData(UINT, HANDLE) { return nullptr; }
+inline HANDLE GetClipboardData(UINT) { return nullptr; }
+inline HGLOBAL GlobalAlloc(UINT, size_t) { return nullptr; }
+inline HGLOBAL GlobalFree(HGLOBAL h) { return h; }
+inline void* GlobalLock(HGLOBAL) { return nullptr; }
+inline BOOL GlobalUnlock(HGLOBAL) { return FALSE; }
+inline size_t GlobalSize(HGLOBAL) { return 0; }
+inline BOOL IsIconic(HWND) { return FALSE; }
+inline HDC GetDC(HWND) { return nullptr; }
+inline int ReleaseDC(HWND, HDC) { return 0; }
+inline COLORREF GetPixel(HDC, int, int) { return CLR_INVALID; }
+constexpr BYTE GetRValue(COLORREF c) { return static_cast<BYTE>(c); }
+constexpr BYTE GetGValue(COLORREF c) { return static_cast<BYTE>(c >> 8); }
+constexpr BYTE GetBValue(COLORREF c) { return static_cast<BYTE>(c >> 16); }
 BOOL PeekMessageW(MSG* m, HWND, UINT, UINT, UINT);
 BOOL TranslateMessage(const MSG* m);
 LONG DispatchMessageW(const MSG* m);

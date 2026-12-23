@@ -183,8 +183,7 @@ inline double roadRoughness(double verticalChange, double full = 0.35) {
 // ---------------------------------------------------------------------------
 // Vehicle dynamics for force feedback (Assetto Corsa-style weight).
 
-// The game gives an entity's heading in radians, wrapping every 2*pi. All
-// consumers use degrees.
+// VODKA's entity heading wraps every 2*pi. All consumers use degrees.
 inline double headingDegrees(double radians) {
     return radians * (180.0 / 3.14159265358979323846);
 }
@@ -337,7 +336,7 @@ inline double clutchDrive(double throttle, double pedal, double bite, double tra
 // pull as the front washes out, or as the car rotates past recovery.
 struct DriftFeedback {
     double target = 0, amount = 0;
-    void step(double side, double forward, double yaw, double dt) {
+    void step(double side, double forward, double yaw, double dt, bool roadCar=false) {
         if (!(dt > 0 && dt < 0.25) || !std::isfinite(side) ||
             !std::isfinite(forward) || !std::isfinite(yaw) || forward <= 2) {
             *this = {};
@@ -347,11 +346,17 @@ struct DriftFeedback {
         const double rear = std::atan2(side - 1.4 * yaw, forward) * 57.295779513;
         const double speedFade = smoothFraction((forward - 2) / 4);
         const double frontGrip = 1 - smoothFraction((std::fabs(front) - 40) / 35);
-        const double wanted = slideAmount(rear) * speedFade * frontGrip;
+        // Continuous rear slip confidence. Small cornering angles have little influence.
+        // Avoid a discrete onset or a centre snap as rear grip returns.
+        const double slip = roadCar ? rear*rear/(rear*rear+36.) : slideAmount(rear);
+        const double wanted = slip * speedFade * frontGrip;
         // Shed old lock faster during a transition than we build it.
-        const double tau = front * target < 0 || std::fabs(front) < std::fabs(target) ? 0.042 : 0.080;
+        const bool crossing=front*target<0;
+        const bool easing=std::fabs(front)<std::fabs(target);
+        const double tau = roadCar ? (crossing?.030:easing?.042:.050) : ((crossing||easing)?.042:.080);
         target += (front - target) * (1 - std::exp(-dt / tau));
-        amount += (wanted - amount) * (1 - std::exp(-dt / (wanted < amount ? 0.065 : 0.105)));
+        const double response=roadCar ? (wanted<amount?.075:.055) : (wanted<amount?.065:.105);
+        amount += (wanted - amount) * (1 - std::exp(-dt / response));
     }
 };
 

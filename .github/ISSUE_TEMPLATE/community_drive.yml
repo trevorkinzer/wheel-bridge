@@ -1,0 +1,33 @@
+name: Share a drive or setup
+description: Post a driving clip, a wheel setup or both.
+title: "[Community] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing! This post is public. Share your own footage and selected menu values only. Leave out full INI files, device IDs and personal details.
+  - type: input
+    id: gear
+    attributes:
+      label: Wheel model and Wheel Bridge version
+      placeholder: MOZA R5, Wheel Bridge 0.9 beta
+    validations:
+      required: true
+  - type: textarea
+    id: drive
+    attributes:
+      label: Your clip or settings
+      description: Paste a video link, attach a short clip or list your in-game settings. What felt different?
+      placeholder: |
+        Car and driving style
+        Video link or attachment
+        Preset and rotation
+        Steering, feedback or HUD changes
+    validations:
+      required: true
+  - type: checkboxes
+    id: feature
+    attributes:
+      label: Optional community feature
+      options:
+        - label: You may link to my post from the project README or Discord with credit to my GitHub username.

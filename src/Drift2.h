@@ -16,9 +16,32 @@ inline double weight(double kg) {
 inline double coupling(double raw,double mass,double strength) {
     return raw - raw*(1.-raw)*0.32*weight(mass)*strength;
 }
+// Reduce spring demand before a fast rim crosses the alignment point.
+// No extra torque, steering input, or stored command after a sample gap.
+struct Catch {
+    double previous=0,velocity=0;
+    bool ready=false;
+    double scale(double pos,double target,double dt,double slide) {
+        if(!std::isfinite(pos)||!std::isfinite(target)||!std::isfinite(slide)||!(dt>0&&dt<.05)){
+            *this={};return 1.;
+        }
+        if(!ready){previous=pos;ready=true;return 1.;}
+        const double v=std::clamp((pos-previous)/dt,-1600.,1600.);
+        previous=pos;
+        velocity+=(v-velocity)*(1.-std::exp(-dt/.018));
+        const double error=target-pos;
+        if(error*velocity<=0 || error*v<=0)return 1.;
+        const double approach=std::clamp((std::abs(velocity)-90.)/400.,0.,1.);
+        const double proximity=std::clamp(1.-std::abs(error)/(12.+.095*std::abs(velocity)),0.,1.);
+        return 1.-.65*proximity*approach*std::clamp(slide*2.,0.,1.);
+    }
+};
+inline int assistChoice(unsigned saved){
+    return saved<=3?int(saved):1; // retired Light Drift -> unassisted
+}
 inline double steeringAssist(int mode,double manual,double risk) {
     if (!mode) return manual;
-    if (mode==1) return 0.;
+    if (mode!=2 && mode!=3) return 0.;
     return (mode==2 ? .08 : .18) + (mode==2 ? .08 : .16)*risk;
 }
 // Approximate tandem partner: moving forward, sliding and facing roughly the same way.

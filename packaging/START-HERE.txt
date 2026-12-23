@@ -1,8 +1,9 @@
-Wheel Bridge 0.9.0-beta for Windows x64
+Wheel Bridge 0.9.1-beta for Windows x64
 =======================================
 
 Unofficial, single-player only, use at your own risk.
 BETA: please report how your wheel works (GitHub > Issues > Wheel test report).
+Help, clips and setups: Discord https://discord.gg/p3cAEgYJYh
 Save your game before trying the manual gearbox.
 
 BEFORE YOU START (everyone)
@@ -22,7 +23,28 @@ and merge the supplied WheelBridge folder. Keep your own INI (new settings use t
 them in the menu). Restore the backup to roll back.
 Leave pedals and handbrake released on first connection.
 
-NEW IN 0.9 (menu: backslash key)
+NEW IN 0.9.1 (menu: backslash key)
+- Stalls & hill starts (new menu page, manual gearbox): Engine can stall,
+  Hill load, Roll back on hills and idle creep. On a slope with the clutch
+  in (or N) and off the brake, the car rolls back; stalled in gear with the
+  clutch up, it holds. Uphill the engine labours more in taller gears.
+  Roll back is on by default, also with a kept INI; stalling stays off
+  until you turn it on.
+- Starting in gear needs the clutch down: "CLUTCH IN TO START".
+- Braking while rolling backward brakes now, instead of revving the engine.
+- Force feedback > Auto-tune force (drive 45 s): sets Force level and
+  Overall strength for your wheel. Wheel type + "Use settings for this
+  wheel type" suit gear, belt or direct-drive bases. Minimum force helps
+  gear-driven wheels (G29, G923, T150) feel the centre.
+- Shifter > Map gears with the shifter: put the stick in each gear as asked.
+- Copy setup code (main menu): share your tuning as a WB1 code, without
+  bindings, strength or calibration. Read / Apply setup code use another's.
+- Edit HUD: park, open the menu, press H (or click EDIT HUD) and move the
+  speedometer and telemetry with the mouse. Enter saves, Esc cancels.
+- Gearbox & clutch > This car gearbox remembers Manual or Automatic per model.
+- Drift mode is now Steering assist (Custom, Off, Street, Training).
+
+NEW IN 0.9
 - The road through the wheel (menu > Simulation): each wheel's suspension
   is read. A kerb under one front wheel kicks the rim toward it, both fronts
   together thump, the rears shake softly, crests go light, small bumps are
@@ -107,7 +129,8 @@ IN THE GAME
 - Speedometer and Telemetry: off by default, turn them on in the menu.
   Telemetry has a drift meter (angle and score).
 - Driving assists (manual gearbox): ignition cut on upshifts is on; auto-blip,
-  launch control, creep and counter-steer assist are off. Cruise control and
+  launch control and counter-steer assist are off. Creep is on the
+  Stalls & hill starts page (off). Cruise control and
   the speed limiter need a wheel button each (Driving assists page).
 - Manual gearbox: Button mapping > Shift up / Shift down, then
   Gearbox & clutch > Manual gearbox On.
@@ -124,7 +147,8 @@ IN THE GAME
   drift car), City (light, easy, manual), Muscle (V8), Supercar, Rally or
   SUV, for any car. The values under it customise the preset.
 - Shifter (e.g. Turtle Beach VelocityOne Multi-Shift): plug it in any time.
-  Menu > Shifter: press Enter on each gear and put the stick in it, then
+  Menu > Shifter > Map gears with the shifter (or press Enter on each gear
+  and put the stick in it), then
   Gearbox & clutch > Manual gearbox On. Its handbrake: Shifter > Handbrake
   axis (the Button test page shows which axis moves).
 - Drifting: map a wheel button to "A - handbrake" (Button mapping).

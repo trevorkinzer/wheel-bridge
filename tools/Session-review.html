@@ -26,7 +26,7 @@
 </main><footer>Wheel Bridge · Windows test build · Offline analysis</footer>
 <script>
 "use strict";
-const modes=["Classic","Simulation","Street Drift","Training"];
+const modes=["Custom","Assist off","Street","Training","Light Drift (legacy)"];
 function parse(text,label){
  const lines=text.trim().split(/\r?\n/),h=lines.shift().trim().split(",");
  const required="seconds speed_ms flags segment mode pull limit texture body detail gas brake steer clutch drift_deg links contact_pct weight_pct clutch_pct sprint_s stop_m stop_s combo".split(" ");
@@ -35,7 +35,7 @@ function parse(text,label){
   required.push("susp_status");
   for(let i=0;i<4;i++)required.push("depth"+i+"_m","material"+i,"offroad"+i,"hit"+i);
  }
- if(!required.every(k=>h.includes(k))||new Set(h).size!==h.length||h.length>72)throw Error("Choose a complete session or suspension CSV.");
+ if(!required.every(k=>h.includes(k))||new Set(h).size!==h.length||h.length>120)throw Error("Choose a complete session or suspension CSV.");
  if(lines.length>72000)throw Error("This file exceeds the recording limit.");
  for(const k of "rack_friction_pct rack_inertia_pct braking_weight_pct scrub_pct engine_braking_pct clutch_inertia_pct wet_roads_pct".split(" "))if(h.includes(k))required.push(k);
  const positions=required.map(k=>h.indexOf(k));const runs=[];let run=null,last=-1;
@@ -168,7 +168,7 @@ function show(list,hint){
 $("file").onchange=async e=>{
  const files=Array.from(e.target.files);if(!files.length)return;
  try{
-  if(files.length>2||files.some(f=>f.size>32000000))throw Error("Choose one or two files under 32 MB each.");
+  if(files.length>2||files.some(f=>f.size>64000000))throw Error("Choose one or two files under 64 MB each.");
   const lists=await Promise.all(files.map(async f=>parse(await f.text(),f.name)));
   show(lists.flat(),files.map(f=>f.name).join("   /   "));
   if(lists.length===2&&lists[0].length&&lists[1].length){$("right").value=String(lists[0].length);present()}

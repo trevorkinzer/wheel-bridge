@@ -1,5 +1,88 @@
 # Changelog
 
+## 0.9.1-beta (unreleased)
+
+0.9.1 is about hill starts, stalls and an easier setup. Codex (OpenAI)
+built the stall and creep model, per-model gearbox, HUD editor and setup
+codes; Claude built the hill physics, force tuner, wheel types and shifter
+wizard, and merged both.
+
+### Stalls & hill starts (new menu page, manual gearbox)
+- **New page:** Engine can stall, Hill load, Roll back on hills, and idle
+  creep (moved from Gearbox & clutch and Driving assists). The ini keys are
+  unchanged, so your settings carry over.
+- **Roll back on hills (on):** with the clutch in or in neutral and off the
+  brake and handbrake, the car rolls back down a slope. Gentle slopes stay
+  put, and a car stalled in gear with the clutch up holds.
+- **Hill load (100%):** uphill, the engine labours more in taller gears.
+  On a 10% slope 1st pulls away, 2nd needs revs and a slipping clutch,
+  3rd stalls.
+- **Stalling follows the car:** the slope, the car's weight and the gear
+  ratio set how much the engine has to pull. With the clutch fully up the
+  engine turns with the wheels, so revving can't save a stopped or crawling
+  car in gear.
+- **Clutch interlock:** in gear, the Engine button only starts the car with
+  the clutch down ("CLUTCH IN TO START / Or shift to neutral"). Letting the
+  clutch out before the engine catches stops the start. The short start
+  grace no longer covers a clutch release.
+- **Pedal restart:** after a stall, pressing the gas before the clutch now
+  shows why it won't start and starts once the clutch goes down, instead of
+  needing the gas lifted first.
+- **Fixed:** braking while rolling backward revved the engine. The brake is
+  now sent against the car's real direction of travel.
+
+### Force feedback setup (Force feedback)
+- **Auto-tune force (drive 45 s):** drive normally and it sets Force level
+  so the strongest forces stay below clipping, then adjusts Overall strength
+  so the wheel feels as strong as before.
+- **Wheel type:** Auto detects gear, belt or direct drive from the wheel's
+  name and maker. **Use settings for this wheel type** sets Minimum force,
+  Damper, Spring stiffness and Soft clipping to suit it. Undo changes brings
+  your own back.
+- **Force level (100%)** and **Minimum force (0%)**: the level before
+  clipping, and a lift for small forces past the dead band of gear-driven
+  bases.
+
+### Shifter, gearbox and steering
+- **Map gears with the shifter (Shifter):** a wizard asks for Reverse, then
+  1st, 2nd and so on. Esc stops.
+- **This car gearbox (Gearbox & clutch):** remembers Manual or Automatic
+  for each car model. Park first.
+- **Drift catch on road cars:** when the rim spins back fast in a slide, the
+  pull eases just before the wheels line up so the rim doesn't overshoot.
+  Rear slip on road cars builds in smoothly, with no snap as grip returns.
+- **Drift mode is now Steering assist:** Custom, Off, Street or Training.
+  The retired Light Drift setting becomes Off.
+- The car's heading is now read in the right unit (VODKA gives radians).
+
+### Other runtimes
+- **Runtime detection:** the log names the runtime (VODKA, larp and its forks
+  such as larp-more-better, Project ReVIve, Kelvaroq or a VIctory fork), and
+  the "no SDL3" message says where that runtime expects SDL3.dll. Each one
+  loads SDL3.dll and lists pads with SDL_GetGamepads, as VODKA does, so the
+  virtual controller should reach the game. Untested outside VODKA so far.
+
+### HUD and menu
+- **Research recorders left out of the release:** the Record gearbox,
+  driving session, suspension and road test actions, and the [Debug]
+  WheelResearch and NitroScan switches, are only in developer builds
+  (-DWB_RESEARCH=1). Create local report ZIP stays for bug reports.
+- **Smoother HUD editor:** the dragged panel is moved before the HUD is
+  drawn, so the speedometer and its outline move together. Auto brightness
+  no longer reads the game's picture while the menu or editor is open,
+  which could make the mouse stutter.
+- **Edit HUD:** park, open the menu and press H (or click EDIT HUD) to move
+  the speedometer and telemetry with the mouse. Enter saves, Esc cancels.
+  Needs ViceHook's mouse support.
+- **Live preview (Speedometer):** sample speed, gear and revs while parked
+  on the page.
+- **Auto brightness (Speedometer, off):** dims the HUD from the light in the
+  game window, down to Dark level.
+- **Setup codes (main menu):** Copy setup code puts your steering, feedback,
+  simulation and HUD tuning on the clipboard as a WB1 code, with no
+  bindings, strength or calibration. Read setup code and Apply setup code
+  use someone else's; Undo changes restores yours.
+
 ## 0.9.0-beta (2026-12-21)
 
 0.9 brings the road into the rim. Wheel Bridge now reads each wheel's
