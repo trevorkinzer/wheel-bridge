@@ -15,9 +15,11 @@
 
 #include <pengvin_mod.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -62,7 +64,8 @@ extern "C" __attribute__((visibility("default"))) int open(const char* path, int
 static ucontext_t g_main, g_fiber;
 static pengvin_fiber_fn g_entry;
 static bool g_inFiber = false, g_inCar = false;
-static float g_speed = 10;
+static float g_speed = 10, g_turn = 0;      // m/s; deg/s, turning left positive
+static double g_heading = 0.05;            // radians, 0 to 2 pi, as the game gives it
 static int g_texts = 0, g_rects = 0, g_images = 0, g_blocks = 0;
 static std::string g_log;
 
@@ -96,6 +99,7 @@ static bool invoke(uint64_t id, const uint64_t*, size_t, uint64_t* r, size_t) {
     else if (id == 0x8F49AC9944BF22DDull) r[0] = g_inCar ? 1 : 0;    // its driver
     else if (id == 0x5ACC207E04945AEFull) toFloat(r[0], g_speed);    // speed
     else if (id == 0x95BE623A0D24F67Eull) toFloat(r[0], 0, g_speed); // speed vector
+    else if (id == 0x91D0AAF83DCF226Aull) toFloat(r[0], static_cast<float>(g_heading));
     return true;
 }
 
@@ -104,6 +108,7 @@ struct Mod {
     pengvin_mod_callbacks_t cb{};
     std::string dir;
     uint32_t frame = 0;
+    std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
     void tick(int ms) {
         pengvin_overlay_t o{};
         o.size = sizeof(o); o.width = 1920; o.height = 1080;
@@ -112,6 +117,12 @@ struct Mod {
         o.measure = [](uintptr_t, pengvin_utf8_t s, float scale, float* w, float*) { *w = static_cast<float>(s.len) * 8 * scale; };
         o.image = [](uintptr_t, pengvin_utf8_t, float, float, float, float, float, float, float, float) { ++g_images; return 1; };
         for (int t = 0; t < ms; t += 10) {
+            // By the clock: a 10 ms sleep takes longer.
+            const auto now = std::chrono::steady_clock::now();
+            const double dt = std::min(0.1, std::chrono::duration<double>(now - last).count());
+            last = now;
+            constexpr double kTurn = 6.283185307179586;
+            g_heading = std::fmod(g_heading + g_turn / 360 * kTurn * dt + kTurn, kTurn);
             cb.tick(0, frame++, 0.01, true);
             g_inFiber = true;
             swapcontext(&g_main, &g_fiber);
@@ -304,7 +315,8 @@ int main(int argc, char** argv) {
         // The stick on wheel buttons: 1st-3rd on 0-2, reverse on 7; manual/automatic on 12.
         if (rig) out << "\n[Buttons.Simucube.1]\nA=-1\nB=133\nStart=66\n";
         else if (!real) out << "\n[Buttons.Thrustmaster.1]\nA=-1\nShifter1=0\nShifter2=1\nShifter3=2\nShifterR=7\nToggleButton=12\n"
-                          "WheelDpad=1\nx=257\nShiftUpButton=4\nShiftDownButton=5\nRadioNext=4\nRadioPrevious=5\nRadioPower=6\n";
+                          "WheelDpad=1\nx=257\nShiftUpButton=4\nShiftDownButton=5\nRadioNext=4\nRadioPrevious=5\nRadioPower=6\n"
+                          "[Learned]\nYawSign=1\n";   // learned wrongly from radians read as degrees
     }
 
     const fs::path repo = fs::absolute(argv[2]).parent_path().parent_path();
@@ -400,6 +412,18 @@ int main(int argc, char** argv) {
             CHECK(axis(pad, ABS_X) < -15000);
             m.tick(300);
             CHECK(w.pull() > 0.02);
+            // A right turn, across north. No tyre data here, so the cornering
+            // weight comes from how fast the heading changes.
+            g_speed = 20;
+            w.set(EV_ABS, ABS_X, 36000); m.tick(1500);
+            const double straight = w.pull();
+            g_turn = -20; m.tick(2600);
+            const double turning = w.pull();
+            g_turn = 0; g_speed = 10;
+            std::printf("pull at 72 km/h: straight %.4f, turning %.4f\n", straight, turning);
+            CHECK(straight < 0 && turning < straight * 1.4);
+            CHECK(log().find("yaw rate is positive turning left") != std::string::npos);   // though an old INI says right
+            w.set(EV_ABS, ABS_X, 5000); m.tick(600);
             CHECK(w.longest() <= 300);                        // a dead game lets the wheel go at once
             usleep(1800000);                                  // the game stops ticking (a pause, a hang); the plugin allows it 1.5 s
             CHECK(!w.active(FF_SPRING) && !w.active(FF_DAMPER) && !w.active(FF_PERIODIC));

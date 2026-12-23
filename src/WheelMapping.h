@@ -183,6 +183,12 @@ inline double roadRoughness(double verticalChange, double full = 0.35) {
 // ---------------------------------------------------------------------------
 // Vehicle dynamics for force feedback (Assetto Corsa-style weight).
 
+// The game gives an entity's heading in radians, wrapping every 2*pi. All
+// consumers use degrees.
+inline double headingDegrees(double radians) {
+    return radians * (180.0 / 3.14159265358979323846);
+}
+
 // Heading difference in degrees, wrapped to -180..180.
 inline double headingDelta(double fromDeg, double toDeg) {
     double d = std::fmod(toDeg - fromDeg, 360.0);

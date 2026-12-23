@@ -113,7 +113,7 @@ constexpr uint64_t kGetVehiclePedIsUsing = 0xE5D157829F6B52FEull;
 constexpr uint64_t kGetPedInVehicleSeat = 0x8F49AC9944BF22DDull;
 constexpr uint64_t kGetVehiclePedIsEntering = 0x27C85A0306D96E51ull;  // (ped) -> vehicle being entered
 constexpr uint64_t kGetEntitySpeed = 0x5ACC207E04945AEFull;
-constexpr uint64_t kGetEntityHeading = 0x91D0AAF83DCF226Aull;      // degrees
+constexpr uint64_t kGetEntityHeading = 0x91D0AAF83DCF226Aull;      // radians
 constexpr uint64_t kGetEntityCoords = 0x6C660BB25792A0F9ull;       // (entity, alive) -> x, y, z
 constexpr uint64_t kGetEntitySpeedVector = 0x95BE623A0D24F67Eull;  // (entity, relative): x,y in cell 0
 constexpr uint64_t kSetVehicleEngineOn = 0x3465D18749B305EBull;    // (vehicle, on, instantly, disableAutoStart)
@@ -8692,8 +8692,10 @@ struct Natives {
     }
     float heading(const Entity& e) {
         uint64_t* r = run(kGetEntityHeading, {e.a, e.b});
-        float f = 0; if (r) std::memcpy(&f, r, sizeof(f));
-        return f;
+        if (!r) return NAN;
+        float f;
+        std::memcpy(&f, r, sizeof(f));
+        return static_cast<float>(wb::headingDegrees(f));
     }
     // Velocity in the entity's own axes: x sideways, y forward, z up (m/s).
     bool localVelocity(const Entity& e, float& vx, float& vy, float& vz) {
@@ -10405,8 +10407,9 @@ void scriptMain() {
     // yawSign +1 = the game's yaw rate is positive turning right; sideSign
     // +1 = its sideways speed is positive to the right. 0 = not known yet.
     // (GetPrivateProfileInt cannot read negative numbers.)
-    int yawSign = static_cast<int>(std::lround(iniDouble(L"Learned", L"YawSign", 0.0)));
-    int sideSign = static_cast<int>(std::lround(iniDouble(L"Learned", L"SideSign", 0.0)));
+    // "Rad": the keys without it were learned from a heading read in the wrong unit.
+    int yawSign = static_cast<int>(std::lround(iniDouble(L"Learned", L"YawSignRad", 0.0)));
+    int sideSign = static_cast<int>(std::lround(iniDouble(L"Learned", L"SideSignRad", 0.0)));
     if (yawSign != 1 && yawSign != -1) yawSign = 0;
     if (sideSign != 1 && sideSign != -1) sideSign = 0;
     double yawEvidence = yawSign * 4.0, sideEvidence = sideSign * 5.0;
@@ -10682,7 +10685,7 @@ void scriptMain() {
                                     }
                                     if (yawNow && yawNow != yawSign) {
                                         yawSign = yawNow;
-                                        iniWrite(L"Learned", L"YawSign", yawSign > 0 ? L"1" : L"-1", (iniFile()).c_str());
+                                        iniWrite(L"Learned", L"YawSignRad", yawSign > 0 ? L"1" : L"-1", (iniFile()).c_str());
                                         log(fmt(L"Counter-steer: learned that the game's yaw rate is positive turning %ls.", yawSign > 0 ? L"right" : L"left"));
                                     }
                                     if (vy > 3.0 && slip > 12.0 && slip < 60.0 && std::fabs(yawRate) > 15.0) {   // a slide, not a spin
@@ -10693,7 +10696,7 @@ void scriptMain() {
                                     const int sideNow = sideEvidence >= 3.0 ? 1 : (sideEvidence <= -3.0 ? -1 : 0);
                                     if (sideNow && sideNow != sideSign) {
                                         sideSign = sideNow;
-                                        iniWrite(L"Learned", L"SideSign", sideSign > 0 ? L"1" : L"-1", (iniFile()).c_str());
+                                        iniWrite(L"Learned", L"SideSignRad", sideSign > 0 ? L"1" : L"-1", (iniFile()).c_str());
                                         log(fmt(L"Counter-steer: learned that the game's sideways speed is positive to the %ls; the wheel now self-steers in slides.",
                                                 sideSign > 0 ? L"right" : L"left"));
                                     }

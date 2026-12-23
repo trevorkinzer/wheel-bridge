@@ -139,6 +139,10 @@ int main() {
     CHECK(springOffset(0, 1.0, 1.0) == 0);                    // full left lock, full pull -> axis center
     CHECK(springOffset(65535, -0.5, 1.0) == 5000);            // clamped inside the axis
 
+    CHECK(std::fabs(headingDegrees(1.)-57.295779513)<1e-8);
+    CHECK(std::fabs(headingDelta(headingDegrees(6.27),headingDegrees(.02))-1.90137864)<1e-5);
+    CHECK(std::fabs(headingDelta(headingDegrees(.02),headingDegrees(6.27))+1.90137864)<1e-5);
+    CHECK(std::fabs(headingDelta(headingDegrees(3.13),headingDegrees(-3.13))-1.32842025)<1e-5);
     CHECK(headingDelta(350, 10) == 20.0);
     CHECK(headingDelta(10, 350) == -20.0);
     CHECK(corneringLoad(0, 30) == 0.0);
