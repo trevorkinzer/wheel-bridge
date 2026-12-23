@@ -2,7 +2,7 @@
 
 Racing wheel, pedals, H-shifter and handbrake for GTA VI on Linux, with force feedback.
 
-This is an unofficial port of [Wheel Bridge](https://github.com/maruyamajin/wheel-bridge) 0.9.0-beta by maruyamajin, as a native PengVIn mod. Please report problems with it [here](https://github.com/trevorkinzer/wheel-bridge/issues), not to the original author.
+This is an unofficial port of [Wheel Bridge](https://github.com/maruyamajin/wheel-bridge) 0.9.2-beta by maruyamajin, as a native PengVIn mod. Please report problems with it [here](https://github.com/trevorkinzer/wheel-bridge/issues), not to the original author.
 
 **Beta** · Single-player only · GTA VI build **1.0.2.1** only · PengVIn **0.3.1** (mod API 1.4)
 
@@ -54,12 +54,6 @@ sudo curl -fLo /etc/udev/rules.d/70-oddor-handbrake.rules https://raw.githubuser
 sudo udevadm control --reload
 ```
 
-Attaching by itself after a reboot is not confirmed yet. If the handbrake is missing, run this once:
-
-```sh
-echo 1021 1888 | sudo tee /sys/bus/usb/drivers/usbhid/new_id
-```
-
 #### Rule B: separate pedals and handbrakes
 
 Linux may give you no access to devices with few or no buttons unless a rule says so. This one covers [these devices](packaging/linux/70-sim-racing.rules); if you installed it before, install it again for the new ones.
@@ -71,12 +65,11 @@ sudo udevadm control --reload
 
 ### 2. Add the mod
 
-1. Download [`wheel-bridge.so`](https://github.com/trevorkinzer/wheel-bridge/releases/latest/download/wheel-bridge.so).
-2. In PengVIn's launcher open **Mods**. If no mods folder is set yet, set one with **Choose folder**.
-3. Press **Add mod** and choose the file.
-4. Switch on **Wheel Bridge**. Restart the game if it was running.
+1. In PengVIn's launcher open **Mods**. If no mods folder is set yet, set one with **Choose folder**.
+2. Under **Browse**, find **Wheel Bridge** and install it.
+3. Under **Installed**, switch it on. Restart the game if it was running.
 
-You can also [build it yourself](docs/LINUX.md#build-from-source).
+**By hand instead:** download [`wheel-bridge.so`](https://github.com/trevorkinzer/wheel-bridge/releases/latest/download/wheel-bridge.so), then press **Add mod** and choose it. You can also [build it yourself](docs/LINUX.md#build-from-source).
 
 ### 3. Set it up in the game
 
@@ -86,23 +79,24 @@ Get in a car, park, and press <kbd>&#92;</kbd> to open the menu. Arrows move and
 2. **Calibrate pedals:** needed for separate USB pedals. With a MOZA, Logitech, Thrustmaster, Fanatec or Turtle Beach wheel, first set `SeparateDevice=1` in `[Pedals]` of [`WheelBridge.ini`](docs/LINUX.md#where-the-files-are). Until then a pedal may do nothing or the wrong thing. On a T300RS it is automatic.
 3. **Shifter:** assign each gear, then turn on **Gearbox & clutch > Manual gearbox**.
 4. **Button mapping:** any button or D-pad direction can have any job. **Wheel D-pad as D-pad** makes the whole D-pad work as a controller's. [Radio on the shift paddles](docs/LINUX.md#d-pad-and-radio).
-5. **Steering > Softer around center:** optional. Less twitchy near the middle, without a dead zone. New in this port.
+5. **Steering > Softer around center:** optional. Less twitchy near the middle, without a dead zone.
+6. **First person:** give **First person on / off** a button, under **Button mapping**. The mod's field of view, seat position and **Hide the driver** apply to this camera, not to the game's own first person.
 
 More settings appear with **Show advanced settings**, near the end of the main menu. The [T300RS settings I use](docs/LINUX.md#t300rs-settings) are a good place to start.
 
 ## Update
 
-Adding the new file over the old one is refused, so remove the old one first:
+Close the game first. Your settings are kept.
 
-1. Close the game. In **Mods**, press **Open folder** and delete `wheel-bridge.so`.
-2. Download the [new one](https://github.com/trevorkinzer/wheel-bridge/releases/latest/download/wheel-bridge.so), then **Add mod** and switch it on.
-
-Your settings are kept.
+- **Installed from Browse:** open **Mods** and press **Update** on Wheel Bridge. A new release shows up there once PengVIn's catalog lists it.
+- **Added by hand:** press **Open folder** in **Mods** and delete `wheel-bridge.so`. Then install Wheel Bridge from **Browse**, or add the [new file](https://github.com/trevorkinzer/wheel-bridge/releases/latest/download/wheel-bridge.so) with **Add mod**.
 
 ## Limits
 
-- **Not available:** RPM lights on the wheel, and the in-car steering wheel following yours 1:1.
-- **Not tried on Linux yet:** driving assists, drift mode, telemetry and head tracking.
+- **Not available:** RPM lights on the wheel, the 1:1 steering wheel and moving gear stick in the car, the car radar, head tracking, mouse editing of the HUD, setup codes and automatic HUD brightness.
+- Stalls and hills use an average car's weight.
+- A keyboard key you bind also reaches the game: choose one it doesn't use.
+- **Not tried on Linux yet:** steering assists, telemetry, and keyboard and controller bindings.
 - On any other game build the mod turns itself off.
 
 Something wrong? See [troubleshooting](docs/LINUX.md#troubleshooting).
@@ -111,6 +105,7 @@ Something wrong? See [troubleshooting](docs/LINUX.md#troubleshooting).
 
 - **Sartic** tested the mod on their own gear (Simucube 2 Pro, VNM pedals and shifter, Simagic handbrake), sent logs and settings, and helped define the default settings for Simucube bases.
 - **[JacKeTUs](https://github.com/JacKeTUs)** collects the USB ids of sim racing hardware for Linux. Most of the devices this mod recognizes come from those lists.
+- **IamN4m3l3ss** sent logs and settings from a MOZA R3.
 - **willab64** pointed me to JacKeTUs's repositories.
 
 ## Credits and license

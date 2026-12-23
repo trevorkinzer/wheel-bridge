@@ -33,8 +33,8 @@ Chosen in the game, with the driver's default limits:
 
 | Section in `WheelBridge.ini` | Values |
 |---|---|
-| `[ForceFeedback]` | `Strength=90` `Centering=80` `RollingReturn=80` `FullForceAngle=30` `Stiffness=30` `Damper=100` |
-| `[Steering]` | `Gain=1.30` `SpeedBoost=150` `CenterSoftness=50` |
+| `[ForceFeedback]` | `Strength=85` `Centering=100` `RollingReturn=55` `FullForceAngle=20` `Stiffness=80` `Damper=100` |
+| `[Steering]` | `Gain=1.30` `SpeedBoost=150` `CenterSoftness=0` `GameDeadzoneCompensation=20` |
 
 The `hid-tmff2` driver scales every force too: by default the total to 61 %, spring and damper to 30 %. Its `gain`, `spring_level` and `damper_level` are in `/sys/bus/hid/drivers/tmff2/*/`. The mod leaves them alone and writes them to its log.
 
